@@ -1,0 +1,28 @@
+{
+  "extends": [
+    "expo/tsconfig.base",
+    "../../tsconfig.base.json"
+  ],
+  "compilerOptions": {
+    "strict": true,
+    "composite": true,
+    "noEmit": true,
+    "paths": {
+      "@/*": [
+        "apps/mobile/*"
+      ],
+      "@indoor/map-types": [
+        "packages/map-types/src/index.ts"
+      ],
+      "@indoor/algorithms": [
+        "packages/algorithms/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts"
+  ]
+}

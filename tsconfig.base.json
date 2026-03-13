@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "@indoor/map-types": [
+        "packages/map-types/src/index.ts"
+      ],
+      "@indoor/algorithms": [
+        "packages/algorithms/src/index.ts"
+      ]
+    }
+  }
+}

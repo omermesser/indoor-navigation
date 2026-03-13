@@ -1,0 +1,51 @@
+# Node / workspace dependencies
+node_modules/
+
+# Build outputs
+**/dist/
+**/dist-ssr/
+**/web-build/
+coverage/
+
+# TypeScript and incremental caches
+*.tsbuildinfo
+
+# Turbo
+.turbo/
+
+# Expo / React Native
+.expo/
+**/.expo/
+.metro-health-check*
+android/
+ios/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Sensitive mobile certs/keys
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem

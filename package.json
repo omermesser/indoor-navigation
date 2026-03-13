@@ -1,0 +1,20 @@
+{
+  "name": "indoor-navigation",
+  "private": true,
+  "packageManager": "npm@11.9.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "dev": "turbo run dev --parallel",
+    "clean": "turbo run clean && tsc -b --clean"
+  },
+  "devDependencies": {
+    "turbo": "2.8.16",
+    "typescript": "5.9.3"
+  }
+}
