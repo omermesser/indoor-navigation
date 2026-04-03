@@ -1,7 +1,8 @@
+import { Editor } from "./editor/Editor";
 import "./App.css";
 
 function App() {
-  return <div>Hello World</div>;
+  return <Editor />;
 }
 
 export default App;

@@ -45,6 +45,8 @@ export type MapNode = {
 export type EdgeGeometry = {
   // Konva Line tension (0 = straight, higher = more curved)
   tension?: number;
+  // Visual stroke width in pixels when rendering editor edges
+  strokeWidth?: number;
 };
 
 export type WalkEdge = {
