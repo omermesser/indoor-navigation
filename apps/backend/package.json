@@ -9,10 +9,13 @@
     "build": "tsc -b",
     "typecheck": "tsc -b --pretty false",
     "start": "node dist/index.js",
+    "seed:tiny": "npm run build && node dist/seed/run-seed.js",
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "express": "5.2.1"
+    "@indoor/map-types": "0.0.1",
+    "express": "5.2.1",
+    "mongodb": "^6.17.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

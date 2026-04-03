@@ -4,8 +4,11 @@
     "strict": true,
     "composite": true,
     "noEmit": true,
+    "baseUrl": ".",
     "paths": {
-      "@/*": []
+      "@/*": ["./*"],
+      "@indoor/map-types": ["../../packages/map-types/dist/index.d.ts"],
+      "@indoor/algorithms": ["../../packages/algorithms/src/index.ts"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]
