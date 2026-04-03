@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,149 +9,521 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import SkiaMapCanvas from "@/src/components/map/skia-map-canvas";
-import { getApiBaseUrl } from "@/src/api/maps-client";
 import { useMapBootstrap } from "@/src/hooks/use-map-bootstrap";
 
-function StatCard({ label, value }: { label: string; value: number }) {
+const MIN_ZOOM = 0.7;
+const MAX_ZOOM = 2.5;
+const ZOOM_STEP = 0.2;
+
+const ACTIVE_ZOOM_BUTTON_COLOR = "#174c8f";
+const DISABLED_ZOOM_BUTTON_COLOR = "#9aaec4";
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function getRotatedBounds(
+  sourceWidth: number,
+  sourceHeight: number,
+  angleRadians: number,
+): { width: number; height: number } {
+  const absCos = Math.abs(Math.cos(angleRadians));
+  const absSin = Math.abs(Math.sin(angleRadians));
+
+  return {
+    width: Math.ceil(sourceWidth * absCos + sourceHeight * absSin),
+    height: Math.ceil(sourceWidth * absSin + sourceHeight * absCos),
+  };
+}
+
+export default function HomeScreen() {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { status, errorMessage, floorMap, reload } = useMapBootstrap();
+  const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0);
+  const mapVerticalScrollRef = useRef<ScrollView>(null);
+  const mapHorizontalScrollRef = useRef<ScrollView>(null);
+  const mapViewportRef = useRef<View>(null);
+  const zoomRef = useRef(1);
+  const rotationRef = useRef(0);
+  const pinchStartZoomRef = useRef(1);
+  const pinchLastZoomRef = useRef(1);
+  const rotateStartRef = useRef(0);
+  const isPinchingRef = useRef(false);
+  const isRotatingRef = useRef(false);
+  const wasScrollableRef = useRef(false);
+  const horizontalOffsetRef = useRef(0);
+  const verticalOffsetRef = useRef(0);
+  const viewportWindowOffsetRef = useRef({ x: 0, y: 0 });
+
+  const canvasWidth = useMemo(() => {
+    return Math.max(300, Math.round(width * 0.9));
+  }, [width]);
+
+  const canvasHeight = useMemo(() => {
+    const availableHeight = Math.max(height - insets.top - insets.bottom, 300);
+    return Math.round(availableHeight * 0.82);
+  }, [height, insets.bottom, insets.top]);
+
+  const isZoomedBeyondFit = zoom > 1.001;
+  const renderedCanvasWidth = useMemo(() => {
+    return Math.round(canvasWidth * Math.max(zoom, 1));
+  }, [canvasWidth, zoom]);
+  const renderedCanvasHeight = useMemo(() => {
+    return Math.round(canvasHeight * Math.max(zoom, 1));
+  }, [canvasHeight, zoom]);
+  const rotatedBounds = useMemo(() => {
+    return getRotatedBounds(
+      renderedCanvasWidth,
+      renderedCanvasHeight,
+      rotation,
+    );
+  }, [renderedCanvasHeight, renderedCanvasWidth, rotation]);
+  const scrollContentWidth = useMemo(() => {
+    return Math.max(canvasWidth, rotatedBounds.width);
+  }, [canvasWidth, rotatedBounds.width]);
+  const scrollContentHeight = useMemo(() => {
+    return Math.max(canvasHeight, rotatedBounds.height);
+  }, [canvasHeight, rotatedBounds.height]);
+  const isScrollableHorizontally = scrollContentWidth > canvasWidth + 0.5;
+  const isScrollableVertically = scrollContentHeight > canvasHeight + 0.5;
+  const isContentScrollable =
+    isScrollableHorizontally || isScrollableVertically;
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+
+  useEffect(() => {
+    rotationRef.current = rotation;
+  }, [rotation]);
+
+  const pinchGesture = useMemo(() => {
+    return Gesture.Pinch()
+      .runOnJS(true)
+      .onBegin(() => {
+        isPinchingRef.current = true;
+        pinchStartZoomRef.current = zoomRef.current;
+        pinchLastZoomRef.current = zoomRef.current;
+      })
+      .onUpdate((event) => {
+        const startZoom = pinchStartZoomRef.current;
+        const previousZoom = pinchLastZoomRef.current;
+        const nextZoom = clamp(startZoom * event.scale, MIN_ZOOM, MAX_ZOOM);
+
+        const previousScale = Math.max(previousZoom, 1);
+        const nextScale = Math.max(nextZoom, 1);
+        const localFocalX = clamp(
+          event.focalX - viewportWindowOffsetRef.current.x,
+          0,
+          canvasWidth,
+        );
+        const localFocalY = clamp(
+          event.focalY - viewportWindowOffsetRef.current.y,
+          0,
+          canvasHeight,
+        );
+        const nextWidth = canvasWidth * nextScale;
+        const nextHeight = canvasHeight * nextScale;
+        const rotatedNextBounds = getRotatedBounds(
+          nextWidth,
+          nextHeight,
+          rotationRef.current,
+        );
+        const ratio = previousScale > 0 ? nextScale / previousScale : 1;
+
+        const contentX = horizontalOffsetRef.current + localFocalX;
+        const contentY = verticalOffsetRef.current + localFocalY;
+        const unclampedTargetX = contentX * ratio - localFocalX;
+        const unclampedTargetY = contentY * ratio - localFocalY;
+        const maxOffsetX = Math.max(
+          Math.max(rotatedNextBounds.width, canvasWidth) - canvasWidth,
+          0,
+        );
+        const maxOffsetY = Math.max(
+          Math.max(rotatedNextBounds.height, canvasHeight) - canvasHeight,
+          0,
+        );
+        const targetOffsetX = clamp(unclampedTargetX, 0, maxOffsetX);
+        const targetOffsetY = clamp(unclampedTargetY, 0, maxOffsetY);
+
+        const canScrollX = maxOffsetX > 0.5;
+        const canScrollY = maxOffsetY > 0.5;
+
+        if (mapHorizontalScrollRef.current && canScrollX) {
+          mapHorizontalScrollRef.current.scrollTo({
+            x: targetOffsetX,
+            animated: false,
+          });
+          horizontalOffsetRef.current = targetOffsetX;
+        }
+
+        if (mapVerticalScrollRef.current && canScrollY) {
+          mapVerticalScrollRef.current.scrollTo({
+            y: targetOffsetY,
+            animated: false,
+          });
+          verticalOffsetRef.current = targetOffsetY;
+        }
+
+        if (!canScrollX) {
+          horizontalOffsetRef.current = 0;
+        }
+
+        if (!canScrollY) {
+          verticalOffsetRef.current = 0;
+        }
+
+        pinchLastZoomRef.current = nextZoom;
+        wasScrollableRef.current = canScrollX || canScrollY;
+        setZoom(nextZoom);
+      })
+      .onFinalize(() => {
+        isPinchingRef.current = false;
+      });
+  }, [canvasHeight, canvasWidth]);
+
+  const rotationGesture = useMemo(() => {
+    return Gesture.Rotation()
+      .runOnJS(true)
+      .onBegin(() => {
+        isRotatingRef.current = true;
+        rotateStartRef.current = rotationRef.current;
+      })
+      .onUpdate((event) => {
+        const nextRotation = rotateStartRef.current + event.rotation;
+        setRotation(nextRotation);
+      })
+      .onFinalize(() => {
+        isRotatingRef.current = false;
+      });
+  }, []);
+
+  const mapGesture = useMemo(() => {
+    return Gesture.Simultaneous(pinchGesture, rotationGesture);
+  }, [pinchGesture, rotationGesture]);
+
+  useEffect(() => {
+    mapViewportRef.current?.measureInWindow((x, y) => {
+      viewportWindowOffsetRef.current = { x, y };
+    });
+  }, [canvasHeight, canvasWidth, insets.top, insets.bottom, width, height]);
+
+  useEffect(() => {
+    if (!mapVerticalScrollRef.current || !mapHorizontalScrollRef.current) {
+      return;
+    }
+
+    if (isPinchingRef.current || isRotatingRef.current) {
+      return;
+    }
+
+    if (!isContentScrollable) {
+      mapHorizontalScrollRef.current.scrollTo({ x: 0, animated: false });
+      mapVerticalScrollRef.current.scrollTo({ y: 0, animated: false });
+      horizontalOffsetRef.current = 0;
+      verticalOffsetRef.current = 0;
+      wasScrollableRef.current = false;
+      return;
+    }
+
+    if (wasScrollableRef.current) {
+      return;
+    }
+
+    const centeredOffsetX = Math.max((scrollContentWidth - canvasWidth) / 2, 0);
+    const centeredOffset = Math.max(
+      (scrollContentHeight - canvasHeight) / 2,
+      0,
+    );
+    mapHorizontalScrollRef.current.scrollTo({
+      x: centeredOffsetX,
+      animated: false,
+    });
+    horizontalOffsetRef.current = centeredOffsetX;
+    mapVerticalScrollRef.current.scrollTo({
+      y: centeredOffset,
+      animated: false,
+    });
+    verticalOffsetRef.current = centeredOffset;
+    wasScrollableRef.current = true;
+  }, [
+    canvasHeight,
+    canvasWidth,
+    isContentScrollable,
+    scrollContentHeight,
+    scrollContentWidth,
+  ]);
+
+  const canZoomOut = zoom > MIN_ZOOM + 0.001;
+  const canZoomIn = zoom < MAX_ZOOM - 0.001;
+  const canResetZoom = Math.abs(zoom - 1) > 0.001;
+  const canResetRotation = Math.abs(rotation) > 0.001;
+
   return (
-    <View style={styles.statCard}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statValue}>{value}</Text>
+    <View
+      style={[
+        styles.screen,
+        {
+          paddingTop: insets.top + 12,
+          paddingBottom: insets.bottom + 12,
+          paddingHorizontal: 12,
+        },
+      ]}
+    >
+      <View style={styles.controlsSection}>
+        <View style={styles.controlsTopRow}>
+          <View style={styles.zoomRow}>
+            <Pressable
+              disabled={!canZoomOut}
+              style={[
+                styles.zoomButton,
+                {
+                  backgroundColor: canZoomOut
+                    ? ACTIVE_ZOOM_BUTTON_COLOR
+                    : DISABLED_ZOOM_BUTTON_COLOR,
+                },
+              ]}
+              onPress={() =>
+                setZoom((currentZoom) =>
+                  clamp(currentZoom - ZOOM_STEP, MIN_ZOOM, MAX_ZOOM),
+                )
+              }
+            >
+              <Text style={styles.zoomButtonText}>-</Text>
+            </Pressable>
+
+            <Pressable
+              disabled={!canZoomIn}
+              style={[
+                styles.zoomButton,
+                {
+                  backgroundColor: canZoomIn
+                    ? ACTIVE_ZOOM_BUTTON_COLOR
+                    : DISABLED_ZOOM_BUTTON_COLOR,
+                },
+              ]}
+              onPress={() =>
+                setZoom((currentZoom) =>
+                  clamp(currentZoom + ZOOM_STEP, MIN_ZOOM, MAX_ZOOM),
+                )
+              }
+            >
+              <Text style={styles.zoomButtonText}>+</Text>
+            </Pressable>
+
+            <Pressable
+              disabled={!canResetZoom}
+              style={[
+                styles.zoomResetButton,
+                {
+                  backgroundColor: canResetZoom
+                    ? ACTIVE_ZOOM_BUTTON_COLOR
+                    : DISABLED_ZOOM_BUTTON_COLOR,
+                },
+              ]}
+              onPress={() => setZoom(1)}
+            >
+              <Text style={styles.zoomResetButtonText}>Reset</Text>
+            </Pressable>
+          </View>
+
+          <Pressable
+            disabled={!canResetRotation}
+            hitSlop={8}
+            style={[
+              styles.rotateResetButton,
+              {
+                backgroundColor: "transparent",
+                opacity: canResetRotation ? 1 : 0.45,
+              },
+            ]}
+            onPress={() => setRotation(0)}
+          >
+            <Image
+              source={require("../../assets/images/cardinal-point.png")}
+              style={styles.rotateResetIcon}
+            />
+          </Pressable>
+        </View>
+
+        <Text style={styles.zoomText}>{Math.round(zoom * 100)}%</Text>
+
+        {status === "loading" ? (
+          <View style={styles.loadingBadge}>
+            <ActivityIndicator size="small" color="#174c8f" />
+            <Text style={styles.loadingBadgeText}>Loading map data...</Text>
+          </View>
+        ) : null}
+
+        {status === "error" ? (
+          <View style={styles.errorBadge}>
+            <Text style={styles.errorTitle}>Failed to load map data</Text>
+            <Text style={styles.errorMessage}>
+              {errorMessage ?? "Unknown error"}
+            </Text>
+            <Pressable style={styles.reloadButton} onPress={reload}>
+              <Text style={styles.reloadButtonText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.mapContainer}>
+        <GestureDetector gesture={mapGesture}>
+          <View
+            ref={mapViewportRef}
+            style={[
+              styles.mapViewport,
+              { width: canvasWidth, height: canvasHeight },
+            ]}
+            onLayout={() => {
+              mapViewportRef.current?.measureInWindow((x, y) => {
+                viewportWindowOffsetRef.current = { x, y };
+              });
+            }}
+          >
+            <ScrollView
+              ref={mapHorizontalScrollRef}
+              style={styles.mapHorizontalScroll}
+              horizontal
+              scrollEventThrottle={16}
+              onScroll={(event) => {
+                horizontalOffsetRef.current = event.nativeEvent.contentOffset.x;
+              }}
+              contentContainerStyle={[
+                styles.mapHorizontalContent,
+                { width: scrollContentWidth },
+              ]}
+              scrollEnabled={isScrollableHorizontally}
+              showsHorizontalScrollIndicator={isScrollableHorizontally}
+              showsVerticalScrollIndicator={false}
+              bounces={isScrollableHorizontally}
+              alwaysBounceHorizontal={isScrollableHorizontally}
+            >
+              <ScrollView
+                ref={mapVerticalScrollRef}
+                style={[styles.mapScroll, { width: scrollContentWidth }]}
+                scrollEventThrottle={16}
+                onScroll={(event) => {
+                  verticalOffsetRef.current = event.nativeEvent.contentOffset.y;
+                }}
+                contentContainerStyle={[
+                  styles.mapScrollContent,
+                  {
+                    minHeight: scrollContentHeight,
+                    width: scrollContentWidth,
+                  },
+                ]}
+                scrollEnabled={isScrollableVertically}
+                showsVerticalScrollIndicator={isScrollableVertically}
+                showsHorizontalScrollIndicator={false}
+                bounces={isScrollableVertically}
+                alwaysBounceVertical={isScrollableVertically}
+              >
+                <View
+                  style={[
+                    styles.rotatedMapFrame,
+                    {
+                      width: rotatedBounds.width,
+                      height: rotatedBounds.height,
+                      marginLeft: Math.max(
+                        (scrollContentWidth - rotatedBounds.width) / 2,
+                        0,
+                      ),
+                      marginTop: Math.max(
+                        (scrollContentHeight - rotatedBounds.height) / 2,
+                        0,
+                      ),
+                    },
+                  ]}
+                >
+                  <SkiaMapCanvas
+                    width={rotatedBounds.width}
+                    height={rotatedBounds.height}
+                    contentWidth={renderedCanvasWidth}
+                    contentHeight={renderedCanvasHeight}
+                    fitWidth={canvasWidth}
+                    fitHeight={canvasHeight}
+                    floorMap={floorMap}
+                    zoom={zoom}
+                    rotation={rotation}
+                  />
+                </View>
+              </ScrollView>
+            </ScrollView>
+          </View>
+        </GestureDetector>
+      </View>
     </View>
   );
 }
 
-export default function HomeScreen() {
-  const { width } = useWindowDimensions();
-  const {
-    status,
-    errorMessage,
-    building,
-    floor,
-    nodes,
-    edges,
-    pois,
-    anchors,
-    reload,
-  } = useMapBootstrap();
-
-  const canvasWidth = useMemo(() => {
-    return Math.max(300, Math.min(width - 24, 900));
-  }, [width]);
-
-  const canvasHeight = useMemo(() => {
-    return Math.round(canvasWidth * 0.62);
-  }, [canvasWidth]);
-
-  return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text style={styles.title}>Indoor Map Bootstrap</Text>
-      <Text style={styles.subtitle}>API Base URL: {getApiBaseUrl()}</Text>
-
-      {status === "loading" ? (
-        <View style={styles.statusRow}>
-          <ActivityIndicator size="small" color="#174c8f" />
-          <Text style={styles.statusText}>Loading map data...</Text>
-        </View>
-      ) : null}
-
-      {status === "error" ? (
-        <View style={styles.errorPanel}>
-          <Text style={styles.errorTitle}>Failed to load map data</Text>
-          <Text style={styles.errorMessage}>
-            {errorMessage ?? "Unknown error"}
-          </Text>
-          <Pressable style={styles.reloadButton} onPress={reload}>
-            <Text style={styles.reloadButtonText}>Retry</Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      <View style={styles.headerMeta}>
-        <Text style={styles.metaText}>Building: {building?.name ?? "-"}</Text>
-        <Text style={styles.metaText}>Floor: {floor?.name ?? "-"}</Text>
-      </View>
-
-      <View style={styles.statsGrid}>
-        <StatCard label="Nodes" value={nodes.length} />
-        <StatCard label="Edges" value={edges.length} />
-        <StatCard label="POIs" value={pois.length} />
-        <StatCard label="Anchors" value={anchors.length} />
-      </View>
-
-      <SkiaMapCanvas
-        width={canvasWidth}
-        height={canvasHeight}
-        mapImageUrl={floor?.mapImageUrl}
-        nodes={nodes}
-        edges={edges}
-      />
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>POIs</Text>
-        {pois.length === 0 ? (
-          <Text style={styles.sectionItem}>No points of interest.</Text>
-        ) : (
-          pois.map((poi) => (
-            <Text key={poi.id} style={styles.sectionItem}>
-              {poi.name} ({poi.category ?? "uncategorized"})
-            </Text>
-          ))
-        )}
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Anchors</Text>
-        {anchors.length === 0 ? (
-          <Text style={styles.sectionItem}>
-            No anchors (expected for tiny seed).
-          </Text>
-        ) : (
-          anchors.map((anchor) => (
-            <Text key={anchor.id} style={styles.sectionItem}>
-              {anchor.code}
-            </Text>
-          ))
-        )}
-      </View>
-
-      <Pressable style={styles.reloadButton} onPress={reload}>
-        <Text style={styles.reloadButtonText}>Reload Data</Text>
-      </Pressable>
-    </ScrollView>
-  );
-}
-
 const styles = StyleSheet.create({
-  content: {
-    padding: 12,
-    gap: 12,
+  screen: {
+    flex: 1,
     backgroundColor: "#f7fafc",
   },
-  title: {
-    fontSize: 28,
-    fontWeight: "700",
-    color: "#15273d",
+  mapContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "flex-start",
+    paddingTop: 8,
   },
-  subtitle: {
-    fontSize: 13,
-    color: "#45607d",
+  mapViewport: {
+    overflow: "hidden",
+    borderRadius: 14,
+    backgroundColor: "#eef3f9",
   },
-  statusRow: {
+  mapHorizontalScroll: {
+    flex: 1,
+  },
+  mapHorizontalContent: {
+    alignItems: "flex-start",
+  },
+  mapScroll: {
+    flex: 1,
+  },
+  mapScrollContent: {
+    alignItems: "flex-start",
+  },
+  rotatedMapFrame: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  controlsSection: {
+    gap: 8,
+    alignItems: "flex-start",
+  },
+  controlsTopRow: {
+    width: "100%",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  loadingBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    backgroundColor: "rgba(255,255,255,0.92)",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
   },
-  statusText: {
+  loadingBadgeText: {
     color: "#244768",
     fontSize: 14,
   },
-  errorPanel: {
+  errorBadge: {
+    maxWidth: 260,
     borderWidth: 1,
     borderColor: "#d88b8b",
-    backgroundColor: "#ffe9e9",
+    backgroundColor: "rgba(255, 233, 233, 0.96)",
     borderRadius: 12,
     padding: 12,
     gap: 8,
@@ -162,53 +535,6 @@ const styles = StyleSheet.create({
   errorMessage: {
     color: "#792f2f",
   },
-  headerMeta: {
-    gap: 4,
-  },
-  metaText: {
-    color: "#1d3654",
-    fontSize: 14,
-  },
-  statsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  statCard: {
-    width: 96,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#d4deea",
-    backgroundColor: "#ffffff",
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-  },
-  statLabel: {
-    fontSize: 12,
-    color: "#5f7390",
-  },
-  statValue: {
-    fontSize: 20,
-    color: "#173f6c",
-    fontWeight: "700",
-  },
-  section: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#d6e0ea",
-    backgroundColor: "#ffffff",
-    padding: 12,
-    gap: 6,
-  },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#1f3c5a",
-  },
-  sectionItem: {
-    color: "#324f6e",
-    fontSize: 14,
-  },
   reloadButton: {
     alignSelf: "flex-start",
     backgroundColor: "#174c8f",
@@ -219,5 +545,53 @@ const styles = StyleSheet.create({
   reloadButtonText: {
     color: "#ffffff",
     fontWeight: "700",
+  },
+  zoomRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  zoomButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  zoomButtonText: {
+    color: "#ffffff",
+    fontSize: 22,
+    fontWeight: "700",
+    lineHeight: 22,
+  },
+  zoomText: {
+    minWidth: 54,
+    textAlign: "left",
+    fontWeight: "700",
+    color: "#15273d",
+    backgroundColor: "rgba(255,255,255,0.9)",
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  zoomResetButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  zoomResetButtonText: {
+    color: "#ffffff",
+    fontWeight: "700",
+  },
+  rotateResetButton: {
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rotateResetIcon: {
+    width: 22,
+    height: 22,
+    resizeMode: "contain",
   },
 });

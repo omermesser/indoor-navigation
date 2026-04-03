@@ -74,7 +74,6 @@ export interface Floor {
   buildingId: EntityId;
   level: number;
   name: string;
-  mapImageUrl: string;
   pixelsPerMeter: number;
   metersPerPixel?: number;
   schemaVersion?: string;

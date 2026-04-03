@@ -7,6 +7,8 @@ import {
   seededFloors,
   seededNodes,
   seededPois,
+  seededRooms,
+  seededWalls,
 } from "./tiny-seed.js";
 
 type SeedEntity = { id: string };
@@ -60,14 +62,33 @@ async function deleteAnchorsForSeededFloor(db: Db): Promise<void> {
   await db.collection("qrAnchors").deleteMany({ floorId: { $in: floorIds } });
 }
 
+async function clearFloorScopedCollections(db: Db): Promise<void> {
+  const floorIds = seededFloors.map((floor) => floor.id);
+  if (floorIds.length === 0) {
+    return;
+  }
+
+  await Promise.all([
+    db.collection("nodes").deleteMany({ floorId: { $in: floorIds } }),
+    db.collection("edges").deleteMany({ floorId: { $in: floorIds } }),
+    db.collection("walls").deleteMany({ floorId: { $in: floorIds } }),
+    db.collection("rooms").deleteMany({ floorId: { $in: floorIds } }),
+    db.collection("pois").deleteMany({ floorId: { $in: floorIds } }),
+    db.collection("qrAnchors").deleteMany({ floorId: { $in: floorIds } }),
+  ]);
+}
+
 export async function seedTinyMapData(): Promise<void> {
   const db = await getDb();
   await ensureIndexes(db);
 
   await upsertMany(db, "buildings", seededBuildings);
   await upsertMany(db, "floors", seededFloors);
+  await clearFloorScopedCollections(db);
   await upsertMany(db, "nodes", seededNodes);
   await upsertMany(db, "edges", seededEdges);
+  await upsertMany(db, "walls", seededWalls);
+  await upsertMany(db, "rooms", seededRooms);
   await upsertMany(db, "pois", seededPois);
 
   // This vertical slice intentionally excludes QR anchors.
@@ -79,22 +100,27 @@ export async function getSeedStats(): Promise<{
   floors: number;
   nodes: number;
   edges: number;
+  rooms: number;
+  walls: number;
   pois: number;
   anchors: number;
 }> {
   const db = await getDb();
   const floorIds = seededFloors.map((floor) => floor.id);
 
-  const [buildings, floors, nodes, edges, pois, anchors] = await Promise.all([
-    db
-      .collection("buildings")
-      .countDocuments({ id: { $in: seededBuildings.map((item) => item.id) } }),
-    db.collection("floors").countDocuments({ id: { $in: floorIds } }),
-    db.collection("nodes").countDocuments({ floorId: { $in: floorIds } }),
-    db.collection("edges").countDocuments({ floorId: { $in: floorIds } }),
-    db.collection("pois").countDocuments({ floorId: { $in: floorIds } }),
-    db.collection("qrAnchors").countDocuments({ floorId: { $in: floorIds } }),
-  ]);
+  const [buildings, floors, nodes, edges, rooms, walls, pois, anchors] =
+    await Promise.all([
+      db.collection("buildings").countDocuments({
+        id: { $in: seededBuildings.map((item) => item.id) },
+      }),
+      db.collection("floors").countDocuments({ id: { $in: floorIds } }),
+      db.collection("nodes").countDocuments({ floorId: { $in: floorIds } }),
+      db.collection("edges").countDocuments({ floorId: { $in: floorIds } }),
+      db.collection("rooms").countDocuments({ floorId: { $in: floorIds } }),
+      db.collection("walls").countDocuments({ floorId: { $in: floorIds } }),
+      db.collection("pois").countDocuments({ floorId: { $in: floorIds } }),
+      db.collection("qrAnchors").countDocuments({ floorId: { $in: floorIds } }),
+    ]);
 
-  return { buildings, floors, nodes, edges, pois, anchors };
+  return { buildings, floors, nodes, edges, rooms, walls, pois, anchors };
 }

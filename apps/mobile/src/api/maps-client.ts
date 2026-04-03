@@ -2,6 +2,7 @@ import type {
   ApiErrorPayload,
   BuildingsResponse,
   FloorAnchorsResponse,
+  FloorMap,
   FloorGraphResponse,
   FloorPoisResponse,
   FloorsResponse,
@@ -73,6 +74,10 @@ export async function fetchFloorAnchors(
   return request<FloorAnchorsResponse>(
     `/api/floors/${encodeURIComponent(floorId)}/anchors`,
   );
+}
+
+export async function fetchFloorMap(floorId: string): Promise<FloorMap> {
+  return request<FloorMap>(`/api/floors/${encodeURIComponent(floorId)}/map`);
 }
 
 export function getApiBaseUrl(): string {

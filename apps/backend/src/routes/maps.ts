@@ -204,7 +204,6 @@ function mapFloor(doc: MongoEntity): Floor {
     buildingId: coerceId(doc.buildingId),
     level: typeof doc.level === "number" ? doc.level : 0,
     name: typeof doc.name === "string" ? doc.name : "",
-    mapImageUrl: typeof doc.mapImageUrl === "string" ? doc.mapImageUrl : "",
     pixelsPerMeter:
       typeof doc.pixelsPerMeter === "number"
         ? doc.pixelsPerMeter

@@ -1,6 +1,7 @@
 import type {
   Building,
   Floor,
+  FloorMap,
   GraphEdge,
   GraphNode,
   PointOfInterest,
@@ -13,6 +14,7 @@ import {
   fetchFloorAnchors,
   fetchFloorGraph,
   fetchFloorPois,
+  fetchFloorMap,
   fetchFloors,
 } from "@/src/api/maps-client";
 
@@ -27,6 +29,7 @@ export interface MapBootstrapState {
   edges: GraphEdge[];
   pois: PointOfInterest[];
   anchors: QrAnchor[];
+  floorMap: FloorMap | null;
 }
 
 const initialState: MapBootstrapState = {
@@ -38,6 +41,7 @@ const initialState: MapBootstrapState = {
   edges: [],
   pois: [],
   anchors: [],
+  floorMap: null,
 };
 
 export function useMapBootstrap(): MapBootstrapState & { reload: () => void } {
@@ -75,6 +79,7 @@ export function useMapBootstrap(): MapBootstrapState & { reload: () => void } {
             fetchFloorPois(floor.id),
             fetchFloorAnchors(floor.id),
           ]);
+        const floorMap = await fetchFloorMap(floor.id);
 
         if (!isActive) {
           return;
@@ -89,6 +94,7 @@ export function useMapBootstrap(): MapBootstrapState & { reload: () => void } {
           edges: graphResponse.edges,
           pois: poisResponse.pois,
           anchors: anchorsResponse.anchors,
+          floorMap,
         });
       } catch (error) {
         if (!isActive) {
