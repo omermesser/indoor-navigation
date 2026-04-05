@@ -1,6 +1,18 @@
 import { useEditorContext } from "../context/EditorContext";
-import { NODE_KINDS, formatDistance } from "../constants/editor.constants";
-import type { NodeKind } from "@indoor/map-types";
+import {
+  ADDABLE_NODE_KINDS,
+  DEFAULT_PORTAL_KIND,
+  NODE_TOOL_ORDER,
+  formatDistance,
+  makeId,
+} from "../constants/editor.constants";
+import type { NodeKind, PoiNodeData, PortalKind } from "@indoor/map-types";
+
+const formatToolLabel = (tool: string): string =>
+  tool
+    .split("-")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 
 export const EditorMenu = () => {
   const editor = useEditorContext();
@@ -62,17 +74,18 @@ export const EditorMenu = () => {
 
       <div className="section">
         <div className="toolbar" role="group" aria-label="Canvas tools">
-          {(["select", "node", "edge", "wall", "room"] as const).map((tool) => (
+          {NODE_TOOL_ORDER.map((tool) => (
             <button
               key={tool}
               type="button"
               className={editor.activeTool === tool ? "active" : ""}
               onClick={() => {
+                editor.setSelection({ entity: "none" });
                 editor.setActiveTool(tool);
                 editor.clearDraftState();
               }}
             >
-              {tool}
+              {formatToolLabel(tool)}
             </button>
           ))}
         </div>
@@ -149,30 +162,218 @@ export const EditorMenu = () => {
       {editor.selectedNode && (
         <div className="section selection-form">
           <h2>Node Properties</h2>
-          <label htmlFor="node-label">Label</label>
-          <input
-            id="node-label"
-            value={editor.selectedNode.label}
-            onChange={(event) =>
-              editor.updateSelectedNode({ label: event.target.value })
-            }
-          />
+
           <label htmlFor="node-kind">Kind</label>
           <select
             id="node-kind"
             value={editor.selectedNode.kind}
             onChange={(event) =>
-              editor.updateSelectedNode({
-                kind: event.target.value as NodeKind,
+              editor.updateSelectedNode((currentNode) => {
+                const kind = event.target.value as Exclude<NodeKind, "point">;
+
+                if (kind === "intersection") {
+                  return {
+                    ...currentNode,
+                    kind,
+                    data: undefined,
+                  };
+                }
+
+                if (kind === "portal") {
+                  return {
+                    ...currentNode,
+                    kind,
+                    data: {
+                      id: makeId("portal"),
+                      nodeId: currentNode.id,
+                      portalKind: DEFAULT_PORTAL_KIND,
+                    },
+                  };
+                }
+
+                if (kind === "poi") {
+                  return {
+                    ...currentNode,
+                    kind,
+                    data: {
+                      id: makeId("poi"),
+                      nodeId: currentNode.id,
+                      label: "POI",
+                      keywords: [],
+                    },
+                  };
+                }
+
+                return {
+                  ...currentNode,
+                  kind,
+                  data: {
+                    id: makeId("anchor"),
+                    nodeId: currentNode.id,
+                    code: `ANCHOR-${Math.floor(Math.random() * 10_000)}`,
+                  },
+                };
               })
             }
           >
-            {NODE_KINDS.map((kind) => (
+            {ADDABLE_NODE_KINDS.map((kind) => (
               <option key={kind} value={kind}>
                 {kind}
               </option>
             ))}
           </select>
+
+          {editor.selectedNode.kind === "poi" && (
+            <>
+              <label htmlFor="poi-label">POI Label</label>
+              <input
+                id="poi-label"
+                value={editor.selectedNode.data.label}
+                onChange={(event) =>
+                  editor.updateSelectedNode((node) => {
+                    if (node.kind !== "poi") {
+                      return node;
+                    }
+
+                    const data: PoiNodeData = {
+                      ...node.data,
+                      label: event.target.value,
+                    };
+
+                    return { ...node, data };
+                  })
+                }
+              />
+
+              <label htmlFor="poi-category">POI Category</label>
+              <input
+                id="poi-category"
+                value={editor.selectedNode.data.category ?? ""}
+                onChange={(event) =>
+                  editor.updateSelectedNode((node) => {
+                    if (node.kind !== "poi") {
+                      return node;
+                    }
+
+                    const category = event.target.value.trim();
+                    return {
+                      ...node,
+                      data: {
+                        ...node.data,
+                        category: category.length > 0 ? category : undefined,
+                      },
+                    };
+                  })
+                }
+              />
+
+              <label htmlFor="poi-keywords">
+                POI Keywords (comma separated)
+              </label>
+              <input
+                id="poi-keywords"
+                value={(editor.selectedNode.data.keywords ?? []).join(", ")}
+                onChange={(event) =>
+                  editor.updateSelectedNode((node) => {
+                    if (node.kind !== "poi") {
+                      return node;
+                    }
+
+                    const keywords = event.target.value
+                      .split(",")
+                      .map((part) => part.trim())
+                      .filter(Boolean);
+
+                    return {
+                      ...node,
+                      data: {
+                        ...node.data,
+                        keywords,
+                      },
+                    };
+                  })
+                }
+              />
+            </>
+          )}
+
+          {editor.selectedNode.kind === "anchor" && (
+            <>
+              <label htmlFor="anchor-code">Anchor Code</label>
+              <input
+                id="anchor-code"
+                value={editor.selectedNode.data.code}
+                onChange={(event) =>
+                  editor.updateSelectedNode((node) =>
+                    node.kind === "anchor"
+                      ? {
+                          ...node,
+                          data: {
+                            ...node.data,
+                            code: event.target.value,
+                          },
+                        }
+                      : node,
+                  )
+                }
+              />
+
+              <label htmlFor="anchor-label">Anchor Label</label>
+              <input
+                id="anchor-label"
+                value={editor.selectedNode.data.label ?? ""}
+                onChange={(event) =>
+                  editor.updateSelectedNode((node) =>
+                    node.kind === "anchor"
+                      ? {
+                          ...node,
+                          data: {
+                            ...node.data,
+                            label: event.target.value || undefined,
+                          },
+                        }
+                      : node,
+                  )
+                }
+              />
+            </>
+          )}
+
+          {editor.selectedNode.kind === "portal" && (
+            <>
+              <label htmlFor="portal-kind">Portal Kind</label>
+              <select
+                id="portal-kind"
+                value={editor.selectedNode.data.portalKind}
+                onChange={(event) =>
+                  editor.updateSelectedNode((node) =>
+                    node.kind === "portal"
+                      ? {
+                          ...node,
+                          data: {
+                            ...node.data,
+                            portalKind: event.target.value as PortalKind,
+                          },
+                        }
+                      : node,
+                  )
+                }
+              >
+                {["entrance", "exit", "stairs", "elevator", "escalator"].map(
+                  (portalKind) => (
+                    <option key={portalKind} value={portalKind}>
+                      {portalKind}
+                    </option>
+                  ),
+                )}
+              </select>
+            </>
+          )}
+
+          {(editor.selectedNode.kind === "point" ||
+            editor.selectedNode.kind === "intersection") && (
+            <p className="subtle">No extra data for this node kind.</p>
+          )}
         </div>
       )}
 

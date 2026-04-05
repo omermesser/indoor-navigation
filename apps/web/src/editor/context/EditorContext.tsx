@@ -17,6 +17,11 @@ import type {
 import type { GridVisibility, Selection, Tool } from "../types";
 import { INITIAL_FLOOR_MAP, makeId } from "../constants/editor.constants";
 import { distanceBetween, polygonAreaInPixels } from "../utils/geometry";
+import {
+  createNodeByKind,
+  getNodeSummary,
+  type AddableNodeKind,
+} from "./editor-context.utils";
 
 export type EditorContextType = {
   // State
@@ -45,15 +50,12 @@ export type EditorContextType = {
   selectedSummary: string;
 
   // CRUD operations
-  createNode: (
-    position: Point,
-    kind?: "intersection" | "room" | "portal" | "poi",
-  ) => MapNode;
+  createNode: (position: Point, kind: AddableNodeKind) => MapNode;
   createEdge: (fromNodeId: ID, toNodeId: ID) => MapEdge | null;
   createWall: (points: Point[]) => Wall | null;
   createRoom: (points: Point[]) => Room | null;
   deleteSelection: () => void;
-  updateSelectedNode: (patch: Partial<MapNode>) => void;
+  updateSelectedNode: (updater: (node: MapNode) => MapNode) => void;
   updateSelectedEdgeWidth: (width: number) => void;
   setMapName: (name: string) => void;
   setMetersPerPixel: (value: number) => void;
@@ -106,25 +108,13 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       ? (map.rooms.find((room) => room.id === selection.id) ?? null)
       : null;
 
-  const selectedSummary =
-    selectedNode?.label ??
-    selectedRoom?.name ??
-    selectedWall?.id ??
-    selectedEdge?.id ??
-    "None";
+  const selectedSummary = selectedNode
+    ? getNodeSummary(selectedNode)
+    : (selectedRoom?.name ?? selectedWall?.id ?? selectedEdge?.id ?? "None");
 
   // CRUD operations
-  const createNode = (
-    position: Point,
-    kind: "intersection" | "room" | "portal" | "poi" = "intersection",
-  ) => {
-    const node: MapNode = {
-      id: makeId("node"),
-      floorId: map.floorId,
-      kind,
-      position,
-      label: `Node ${map.nodes.length + 1}`,
-    };
+  const createNode = (position: Point, kind: AddableNodeKind) => {
+    const node = createNodeByKind(map.floorId, position, kind);
 
     setMap((current) => ({
       ...current,
@@ -153,7 +143,7 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       fromNodeId,
       toNodeId,
       distanceMeters,
-      geometry: { tension: 0, strokeWidth: 3 },
+      geometry: { strokeWidth: 3 },
     };
 
     setMap((current) => ({
@@ -227,10 +217,6 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
               edge.fromNodeId !== selection.id &&
               edge.toNodeId !== selection.id,
           ),
-          pois: current.pois.filter((poi) => poi.nodeId !== selection.id),
-          qrAnchors: current.qrAnchors.filter(
-            (anchor) => anchor.nodeId !== selection.id,
-          ),
           updatedAt: new Date().toISOString(),
         };
       }
@@ -261,19 +247,15 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
     setSelection({ entity: "none" });
   };
 
-  const updateSelectedNode = (patch: Partial<MapNode>) => {
+  const updateSelectedNode = (updater: (node: MapNode) => MapNode) => {
     if (!selectedNode) {
       return;
     }
+
     setMap((current) => ({
       ...current,
       nodes: current.nodes.map((node) =>
-        node.id === selectedNode.id
-          ? {
-              ...node,
-              ...patch,
-            }
-          : node,
+        node.id === selectedNode.id ? updater(node) : node,
       ),
       updatedAt: new Date().toISOString(),
     }));

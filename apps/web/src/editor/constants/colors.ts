@@ -1,4 +1,4 @@
-import type { MapEdge } from "@indoor/map-types";
+import type { MapEdge, MapNode } from "@indoor/map-types";
 import type { GridVisibility } from "../types";
 
 type GridPalette = {
@@ -35,6 +35,7 @@ export const getGridPalette = (visibility: GridVisibility): GridPalette =>
 export const getNodeFillColor = (
   isSelected: boolean,
   isEdgeStart: boolean,
+  kind?: MapNode["kind"],
 ): string => {
   if (isSelected) {
     return "#f97316";
@@ -42,7 +43,20 @@ export const getNodeFillColor = (
   if (isEdgeStart) {
     return "#0ea5e9";
   }
-  return "#030213";
+
+  // Default colors by node kind
+  switch (kind) {
+    case "anchor":
+      return "#2563eb";
+    case "poi":
+      return "#059669";
+    case "intersection":
+      return "#a855f7";
+    case "point":
+    case "portal":
+    default:
+      return "#030213";
+  }
 };
 
 export const getEdgeStrokeColor = (isSelected: boolean): string =>

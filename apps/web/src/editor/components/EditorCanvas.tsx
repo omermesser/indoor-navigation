@@ -14,6 +14,10 @@ import { toFlatPoints } from "../utils/geometry";
 import { formatDistance } from "../constants/editor.constants";
 import { distanceBetween } from "../utils/geometry";
 
+const NODE_TOOLS = ["intersection", "portal", "poi", "anchor"] as const;
+const isNodeTool = (tool: string): tool is (typeof NODE_TOOLS)[number] =>
+  NODE_TOOLS.includes(tool as (typeof NODE_TOOLS)[number]);
+
 export const EditorCanvas = () => {
   const editor = useEditorContext();
 
@@ -125,11 +129,11 @@ export const EditorCanvas = () => {
         return;
       }
 
-      if (editor.activeTool === "node") {
+      if (isNodeTool(editor.activeTool)) {
         const nodePos = event.evt.ctrlKey
           ? snapToGridCorner(worldPoint)
           : worldPoint;
-        const node = editor.createNode(nodePos);
+        const node = editor.createNode(nodePos, editor.activeTool);
         if (node) editor.setSelection({ entity: "node", id: node.id });
         return;
       }

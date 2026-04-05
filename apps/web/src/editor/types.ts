@@ -1,6 +1,14 @@
 import type { ID } from "@indoor/map-types";
 
-export type Tool = "select" | "node" | "edge" | "wall" | "room";
+export type Tool =
+  | "select"
+  | "intersection"
+  | "portal"
+  | "poi"
+  | "anchor"
+  | "edge"
+  | "wall"
+  | "room";
 
 export type Selection =
   | { entity: "none" }
