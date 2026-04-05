@@ -5,7 +5,7 @@ export type Point = {
   y: number;
 };
 
-export type NodeKind = "intersection" | "room" | "portal" | "poi";
+export type NodeKind = "point" | "poi" | "anchor" | "intersection" | "portal";
 
 export type PortalKind =
   | "entrance"
@@ -14,12 +14,55 @@ export type PortalKind =
   | "elevator"
   | "escalator";
 
-export type PoiCategory =
-  | "service"
-  | "facility"
-  | "transport"
-  | "safety"
-  | "accessibility";
+export type NodeBase = {
+  id: ID;
+  floorId: ID;
+  position: Point;
+};
+
+export type NodeDataBase = {
+  id: ID;
+  nodeId: ID;
+};
+
+export type NodeData<D> = NodeDataBase & D;
+
+export type Node<K extends NodeKind, D> = NodeBase & {
+  kind: K;
+  data: D;
+};
+
+export type PoiNodeData = NodeData<{
+  label: string;
+  category?: string;
+  keywords?: string[];
+}>;
+
+export type AnchorNodeData = NodeData<{
+  code: string;
+  label?: string;
+}>;
+
+export type PortalNodeData = NodeData<{
+  portalKind: PortalKind;
+}>;
+
+export type PointNode = Node<"point", undefined>;
+
+export type PoiNode = Node<"poi", PoiNodeData>;
+
+export type AnchorNode = Node<"anchor", AnchorNodeData>;
+
+export type IntersectionNode = Node<"intersection", undefined>;
+
+export type PortalNode = Node<"portal", PortalNodeData>;
+
+export type MapNode =
+  | PointNode
+  | PoiNode
+  | AnchorNode
+  | PortalNode
+  | IntersectionNode;
 
 export type Building = {
   id: ID;
@@ -34,17 +77,7 @@ export type FloorLevel = {
   label: string;
 };
 
-export type MapNode = {
-  id: ID;
-  floorId: ID;
-  kind: NodeKind;
-  position: Point;
-  label: string;
-};
-
 export type EdgeGeometry = {
-  // Konva Line tension (0 = straight, higher = more curved)
-  tension?: number;
   // Visual stroke width in pixels when rendering editor edges
   strokeWidth?: number;
 };
@@ -89,21 +122,6 @@ export type Room = {
   outline?: Point[];
 };
 
-export type PointOfInterest = {
-  id: ID;
-  floorId: ID;
-  nodeId: ID;
-  category: PoiCategory;
-  name: string;
-};
-
-export type QrAnchor = {
-  id: ID;
-  floorId: ID;
-  nodeId: ID;
-  qrValue: string;
-};
-
 export type FloorMap = {
   id: ID;
   buildingId: ID;
@@ -114,7 +132,5 @@ export type FloorMap = {
   edges: MapEdge[];
   walls: Wall[];
   rooms: Room[];
-  pois: PointOfInterest[];
-  qrAnchors: QrAnchor[];
   updatedAt: string;
 };

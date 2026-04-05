@@ -37,7 +37,6 @@ export const EdgeItem = ({
         ]}
         stroke={getEdgeStrokeColor(isSelected)}
         strokeWidth={getEdgeStrokeWidth(edge, isSelected)}
-        tension={edge.geometry?.tension ?? 0}
         onClick={onSelect}
       />
       <Text

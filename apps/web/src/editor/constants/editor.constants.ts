@@ -1,6 +1,26 @@
-import type { FloorMap, ID, NodeKind } from "@indoor/map-types";
+import type { FloorMap, ID, NodeKind, PortalKind } from "@indoor/map-types";
 
-export const NODE_KINDS: NodeKind[] = ["intersection", "room", "portal", "poi"];
+export const ADDABLE_NODE_KINDS: Exclude<NodeKind, "point">[] = [
+  "intersection",
+  "portal",
+  "poi",
+  "anchor",
+];
+
+export const NODE_TOOL_ORDER: Array<
+  "select" | Exclude<NodeKind, "point"> | "edge" | "wall" | "room"
+> = [
+  "select",
+  "intersection",
+  "portal",
+  "poi",
+  "anchor",
+  "edge",
+  "wall",
+  "room",
+];
+
+export const DEFAULT_PORTAL_KIND: PortalKind = "entrance";
 
 export const formatDistance = (meters: number): string =>
   `${meters.toFixed(1)}m`;
@@ -24,14 +44,18 @@ export const INITIAL_FLOOR_MAP: FloorMap = {
       floorId: "floor-1",
       kind: "portal",
       position: { x: 160, y: 320 },
-      label: "Main Entrance",
+      data: {
+        id: "portal-data-entrance",
+        nodeId: "node-entrance",
+        portalKind: "entrance",
+      },
     },
     {
       id: "node-hall",
       floorId: "floor-1",
       kind: "intersection",
       position: { x: 340, y: 320 },
-      label: "Hall Junction",
+      data: undefined,
     },
   ],
   edges: [
@@ -42,12 +66,10 @@ export const INITIAL_FLOOR_MAP: FloorMap = {
       fromNodeId: "node-entrance",
       toNodeId: "node-hall",
       distanceMeters: 9,
-      geometry: { tension: 0 },
+      geometry: { strokeWidth: 3 },
     },
   ],
   walls: [],
   rooms: [],
-  pois: [],
-  qrAnchors: [],
   updatedAt: new Date().toISOString(),
 };
