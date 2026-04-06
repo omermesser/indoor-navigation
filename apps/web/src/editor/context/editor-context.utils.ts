@@ -1,7 +1,7 @@
-import type { ID, MapNode, NodeKind, Point } from "@indoor/map-types";
+import type { ID, MapNode, Point } from "@indoor/map-types";
 import { DEFAULT_PORTAL_KIND, makeId } from "../constants/editor.constants";
 
-export type AddableNodeKind = Exclude<NodeKind, "point">;
+export type AddableNodeKind = "point" | "portal" | "poi" | "qr";
 
 export const createNodeBase = (
   floorId: ID,
@@ -15,7 +15,7 @@ export const createNodeBase = (
 });
 
 export const createNodeData = {
-  intersection: () => undefined,
+  point: () => undefined,
   portal: (nodeId: ID) => ({
     id: makeId("portal"),
     nodeId,
@@ -27,10 +27,10 @@ export const createNodeData = {
     label: "POI",
     keywords: [],
   }),
-  anchor: (nodeId: ID) => ({
-    id: makeId("anchor"),
+  qr: (nodeId: ID) => ({
+    id: makeId("qr"),
     nodeId,
-    code: `ANCHOR-${Math.floor(Math.random() * 10_000)}`,
+    code: `QR-${Math.floor(Math.random() * 10_000)}`,
   }),
 } satisfies {
   [K in AddableNodeKind]: (nodeId: ID) => Extract<MapNode, { kind: K }>["data"];
@@ -62,8 +62,8 @@ export const getNodeSummary = (node: MapNode | null): string => {
     return node.data.label || "poi";
   }
 
-  if (node.kind === "anchor") {
-    return node.data.label || node.data.code || "anchor";
+  if (node.kind === "qr") {
+    return node.data.label || node.data.code || "qr";
   }
 
   return node.kind;
