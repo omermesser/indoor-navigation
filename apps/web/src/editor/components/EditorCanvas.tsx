@@ -13,13 +13,15 @@ import { useStageSize } from "../hooks/useStageSize";
 import { toFlatPoints } from "../utils/geometry";
 import { formatDistance } from "../constants/editor.constants";
 import { distanceBetween } from "../utils/geometry";
+import { snapPointToGridWithOffset } from "../utils/grid";
 
-const NODE_TOOLS = ["intersection", "portal", "poi", "anchor"] as const;
+const NODE_TOOLS = ["point", "portal", "poi", "qr"] as const;
 const isNodeTool = (tool: string): tool is (typeof NODE_TOOLS)[number] =>
   NODE_TOOLS.includes(tool as (typeof NODE_TOOLS)[number]);
 
 export const EditorCanvas = () => {
   const editor = useEditorContext();
+  const canSelectItems = editor.activeTool === "select";
 
   // Refs
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -53,6 +55,10 @@ export const EditorCanvas = () => {
     setPosition({ x: 0, y: 0 });
   }, [editor.canvasResetTrigger]);
 
+  useEffect(() => {
+    editor.setZoomLevel(Math.round(scale * 100));
+  }, [editor, scale]);
+
   // Coordinate transform utilities
   const pointerToWorld = useCallback((): Point | null => {
     const stage = stageRef.current;
@@ -63,42 +69,31 @@ export const EditorCanvas = () => {
     return inverted.point(pointer);
   }, []);
 
-  const snapToGridCorner = useCallback(
-    (point: Point): Point => {
-      const pixelsPerMeter = 1 / editor.map.metersPerPixel;
-      return {
-        x: Math.round(point.x / pixelsPerMeter) * pixelsPerMeter,
-        y: Math.round(point.y / pixelsPerMeter) * pixelsPerMeter,
-      };
-    },
-    [editor.map.metersPerPixel],
-  );
-
-  const getSnappedDragDelta = useCallback(
-    (dragStartPointer: Point, currentPointer: Point): Point => {
-      const deltaX = currentPointer.x - dragStartPointer.x;
-      const deltaY = currentPointer.y - dragStartPointer.y;
+  const snapPointToEightDirections = useCallback(
+    (anchor: Point, point: Point): Point => {
+      const deltaX = point.x - anchor.x;
+      const deltaY = point.y - anchor.y;
       const distance = Math.hypot(deltaX, deltaY);
-      if (distance === 0) return { x: 0, y: 0 };
+
+      if (distance === 0) {
+        return anchor;
+      }
+
       const angle = Math.atan2(deltaY, deltaX);
       const snappedAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+
       return {
-        x: Math.cos(snappedAngle) * distance,
-        y: Math.sin(snappedAngle) * distance,
+        x: anchor.x + Math.cos(snappedAngle) * distance,
+        y: anchor.y + Math.sin(snappedAngle) * distance,
       };
     },
     [],
   );
 
-  const getSnappedDragPosition = useCallback(
-    (origin: Point, dragStartPointer: Point, currentPointer: Point): Point => {
-      const delta = getSnappedDragDelta(dragStartPointer, currentPointer);
-      return {
-        x: origin.x + delta.x,
-        y: origin.y + delta.y,
-      };
-    },
-    [getSnappedDragDelta],
+  const getShiftAdjustedPointer = useCallback(
+    (anchor: Point, point: Point): Point =>
+      snapPointToEightDirections(anchor, point),
+    [snapPointToEightDirections],
   );
 
   // Stage interaction handlers
@@ -126,12 +121,13 @@ export const EditorCanvas = () => {
 
       if (editor.activeTool === "select") {
         editor.setSelection({ entity: "none" });
+        editor.setIsInspectorOpen(false);
         return;
       }
 
       if (isNodeTool(editor.activeTool)) {
         const nodePos = event.evt.ctrlKey
-          ? snapToGridCorner(worldPoint)
+          ? snapPointToGridWithOffset(worldPoint, editor.map.metersPerPixel)
           : worldPoint;
         const node = editor.createNode(nodePos, editor.activeTool);
         if (node) editor.setSelection({ entity: "node", id: node.id });
@@ -139,13 +135,23 @@ export const EditorCanvas = () => {
       }
 
       if (editor.activeTool === "wall" || editor.activeTool === "room") {
-        const pt = event.evt.ctrlKey
-          ? snapToGridCorner(worldPoint)
-          : worldPoint;
+        editor.setSelection({ entity: "none" });
+        const previousPoint = editor.draftPoints[editor.draftPoints.length - 1];
+        let pt = worldPoint;
+
+        if (event.evt.shiftKey && previousPoint) {
+          pt = snapPointToEightDirections(previousPoint, worldPoint);
+        }
+
+        if (event.evt.ctrlKey) {
+          pt = snapPointToGridWithOffset(pt, editor.map.metersPerPixel);
+        }
+
         editor.setDraftPoints([...editor.draftPoints, pt]);
+        editor.setIsInspectorOpen(true);
       }
     },
-    [editor, pointerToWorld, snapToGridCorner],
+    [editor, pointerToWorld, snapPointToEightDirections],
   );
 
   const handleStagePointerMove = useCallback(() => {
@@ -217,21 +223,26 @@ export const EditorCanvas = () => {
       let nextPosition = event.target.position();
 
       if (pointer && dragStart) {
-        nextPosition = event.evt.shiftKey
-          ? getSnappedDragPosition(
-              dragStart.nodePosition,
-              dragStart.pointerPosition,
-              pointer,
-            )
-          : {
-              x:
-                dragStart.nodePosition.x +
-                (pointer.x - dragStart.pointerPosition.x),
-              y:
-                dragStart.nodePosition.y +
-                (pointer.y - dragStart.pointerPosition.y),
-            };
-        if (event.evt.ctrlKey) nextPosition = snapToGridCorner(nextPosition);
+        const adjustedPointer = event.evt.shiftKey
+          ? getShiftAdjustedPointer(dragStart.pointerPosition, pointer)
+          : pointer;
+
+        nextPosition = {
+          x:
+            dragStart.nodePosition.x +
+            (adjustedPointer.x - dragStart.pointerPosition.x),
+          y:
+            dragStart.nodePosition.y +
+            (adjustedPointer.y - dragStart.pointerPosition.y),
+        };
+
+        if (event.evt.ctrlKey) {
+          nextPosition = snapPointToGridWithOffset(
+            nextPosition,
+            editor.map.metersPerPixel,
+          );
+        }
+
         event.target.position(nextPosition);
       }
 
@@ -254,7 +265,7 @@ export const EditorCanvas = () => {
         return { ...current, nodes, edges };
       });
     },
-    [editor, pointerToWorld, getSnappedDragPosition, snapToGridCorner],
+    [editor, pointerToWorld, getShiftAdjustedPointer],
   );
 
   const handleNodeDragEnd = useCallback(
@@ -266,21 +277,25 @@ export const EditorCanvas = () => {
       let finalPosition = event.target.position();
 
       if (pointer && dragStart) {
-        finalPosition = event.evt.shiftKey
-          ? getSnappedDragPosition(
-              dragStart.nodePosition,
-              dragStart.pointerPosition,
-              pointer,
-            )
-          : {
-              x:
-                dragStart.nodePosition.x +
-                (pointer.x - dragStart.pointerPosition.x),
-              y:
-                dragStart.nodePosition.y +
-                (pointer.y - dragStart.pointerPosition.y),
-            };
-        if (event.evt.ctrlKey) finalPosition = snapToGridCorner(finalPosition);
+        const adjustedPointer = event.evt.shiftKey
+          ? getShiftAdjustedPointer(dragStart.pointerPosition, pointer)
+          : pointer;
+
+        finalPosition = {
+          x:
+            dragStart.nodePosition.x +
+            (adjustedPointer.x - dragStart.pointerPosition.x),
+          y:
+            dragStart.nodePosition.y +
+            (adjustedPointer.y - dragStart.pointerPosition.y),
+        };
+
+        if (event.evt.ctrlKey) {
+          finalPosition = snapPointToGridWithOffset(
+            finalPosition,
+            editor.map.metersPerPixel,
+          );
+        }
       }
 
       const nodes = editor.map.nodes.map((n) =>
@@ -307,7 +322,7 @@ export const EditorCanvas = () => {
       }));
       nodeDragStartRef.current = null;
     },
-    [editor, pointerToWorld, getSnappedDragPosition, snapToGridCorner],
+    [editor, pointerToWorld, getShiftAdjustedPointer],
   );
 
   // Wall drag handlers
@@ -336,12 +351,13 @@ export const EditorCanvas = () => {
       event.target.position({ x: 0, y: 0 });
       const currentPointer = pointerToWorld();
       if (!currentPointer) return;
-      const delta = event.evt.shiftKey
-        ? getSnappedDragDelta(dragStart.pointerPos, currentPointer)
-        : {
-            x: currentPointer.x - dragStart.pointerPos.x,
-            y: currentPointer.y - dragStart.pointerPos.y,
-          };
+      const adjustedPointer = event.evt.shiftKey
+        ? getShiftAdjustedPointer(dragStart.pointerPos, currentPointer)
+        : currentPointer;
+      const delta = {
+        x: adjustedPointer.x - dragStart.pointerPos.x,
+        y: adjustedPointer.y - dragStart.pointerPos.y,
+      };
       const originalPoints = dragStart.originalPoints;
 
       editor.setMap((current) => ({
@@ -359,7 +375,7 @@ export const EditorCanvas = () => {
         ),
       }));
     },
-    [editor, pointerToWorld, getSnappedDragDelta],
+    [editor, pointerToWorld, getShiftAdjustedPointer],
   );
 
   const handleWallDragEnd = useCallback(
@@ -370,12 +386,13 @@ export const EditorCanvas = () => {
       event.target.position({ x: 0, y: 0 });
       const currentPointer = pointerToWorld();
       if (currentPointer) {
-        const delta = event.evt.shiftKey
-          ? getSnappedDragDelta(dragStart.pointerPos, currentPointer)
-          : {
-              x: currentPointer.x - dragStart.pointerPos.x,
-              y: currentPointer.y - dragStart.pointerPos.y,
-            };
+        const adjustedPointer = event.evt.shiftKey
+          ? getShiftAdjustedPointer(dragStart.pointerPos, currentPointer)
+          : currentPointer;
+        const delta = {
+          x: adjustedPointer.x - dragStart.pointerPos.x,
+          y: adjustedPointer.y - dragStart.pointerPos.y,
+        };
         const originalPoints = dragStart.originalPoints;
 
         editor.setMap((current) => ({
@@ -396,7 +413,7 @@ export const EditorCanvas = () => {
       }
       wallDragStartRef.current = null;
     },
-    [editor, pointerToWorld, getSnappedDragDelta],
+    [editor, pointerToWorld, getShiftAdjustedPointer],
   );
 
   // Room drag handlers
@@ -425,12 +442,13 @@ export const EditorCanvas = () => {
       event.target.position({ x: 0, y: 0 });
       const currentPointer = pointerToWorld();
       if (!currentPointer) return;
-      const delta = event.evt.shiftKey
-        ? getSnappedDragDelta(dragStart.pointerPos, currentPointer)
-        : {
-            x: currentPointer.x - dragStart.pointerPos.x,
-            y: currentPointer.y - dragStart.pointerPos.y,
-          };
+      const adjustedPointer = event.evt.shiftKey
+        ? getShiftAdjustedPointer(dragStart.pointerPos, currentPointer)
+        : currentPointer;
+      const delta = {
+        x: adjustedPointer.x - dragStart.pointerPos.x,
+        y: adjustedPointer.y - dragStart.pointerPos.y,
+      };
       const originalPoints = dragStart.originalPoints;
 
       editor.setMap((current) => ({
@@ -448,7 +466,7 @@ export const EditorCanvas = () => {
         ),
       }));
     },
-    [editor, pointerToWorld, getSnappedDragDelta],
+    [editor, pointerToWorld, getShiftAdjustedPointer],
   );
 
   const handleRoomDragEnd = useCallback(
@@ -459,12 +477,13 @@ export const EditorCanvas = () => {
       event.target.position({ x: 0, y: 0 });
       const currentPointer = pointerToWorld();
       if (currentPointer) {
-        const delta = event.evt.shiftKey
-          ? getSnappedDragDelta(dragStart.pointerPos, currentPointer)
-          : {
-              x: currentPointer.x - dragStart.pointerPos.x,
-              y: currentPointer.y - dragStart.pointerPos.y,
-            };
+        const adjustedPointer = event.evt.shiftKey
+          ? getShiftAdjustedPointer(dragStart.pointerPos, currentPointer)
+          : currentPointer;
+        const delta = {
+          x: adjustedPointer.x - dragStart.pointerPos.x,
+          y: adjustedPointer.y - dragStart.pointerPos.y,
+        };
         const originalPoints = dragStart.originalPoints;
 
         editor.setMap((current) => ({
@@ -485,7 +504,7 @@ export const EditorCanvas = () => {
       }
       roomDragStartRef.current = null;
     },
-    [editor, pointerToWorld, getSnappedDragDelta],
+    [editor, pointerToWorld, getShiftAdjustedPointer],
   );
 
   const handleNodeClick = (node: MapNode) => {
@@ -500,152 +519,168 @@ export const EditorCanvas = () => {
         editor.setSelection({ entity: "edge", id: createdEdge.id });
         editor.setEdgeStartNodeId(null);
       }
-    } else {
+      return;
+    }
+
+    if (editor.activeTool === "select") {
       editor.setSelection({ entity: "node", id: node.id });
     }
   };
 
   return (
-    <main className="panel canvas-shell" ref={containerRef}>
-      <Stage
-        width={stageSize.width}
-        height={stageSize.height}
-        ref={stageRef}
-        scaleX={scale}
-        scaleY={scale}
-        x={position.x}
-        y={position.y}
-        draggable={false}
-        onPointerDown={handleStagePointerDown}
-        onPointerMove={handleStagePointerMove}
-        onPointerUp={handleStagePointerUp}
-        onWheel={handleZoomByWheel}
+    <main className="flex-1 min-w-0 min-h-0">
+      <div
+        ref={containerRef}
+        className="h-full w-full overflow-hidden bg-white"
       >
-        <Layer>
-          <GridLines
-            stageWidth={stageSize.width}
-            stageHeight={stageSize.height}
-            scale={scale}
-            position={position}
-            metersPerPixel={editor.map.metersPerPixel}
-            visibility={editor.gridVisibility}
-          />
+        <Stage
+          width={stageSize.width}
+          height={stageSize.height}
+          ref={stageRef}
+          scaleX={scale}
+          scaleY={scale}
+          x={position.x}
+          y={position.y}
+          draggable={false}
+          onPointerDown={handleStagePointerDown}
+          onPointerMove={handleStagePointerMove}
+          onPointerUp={handleStagePointerUp}
+          onWheel={handleZoomByWheel}
+        >
+          <Layer listening={false}>
+            <GridLines
+              stageWidth={stageSize.width}
+              stageHeight={stageSize.height}
+              scale={scale}
+              position={position}
+              metersPerPixel={editor.map.metersPerPixel}
+            />
+          </Layer>
 
-          {editor.map.rooms.map((room) => {
-            const isSelected =
-              editor.selection.entity === "room" &&
-              editor.selection.id === room.id;
-            return (
-              <RoomItem
-                key={room.id}
-                room={room}
-                isSelected={isSelected}
-                draggable={editor.activeTool === "select"}
-                onDragStart={(event) => handleRoomDragStart(event, room.id)}
-                onDragMove={(event) => handleRoomDragMove(event, room.id)}
-                onDragEnd={(event) => handleRoomDragEnd(event, room.id)}
-                onSelect={() =>
-                  editor.setSelection({ entity: "room", id: room.id })
-                }
-              />
-            );
-          })}
-
-          {editor.map.walls.map((wall) => {
-            const isSelected =
-              editor.selection.entity === "wall" &&
-              editor.selection.id === wall.id;
-            return (
-              <WallItem
-                key={wall.id}
-                wall={wall}
-                isSelected={isSelected}
-                draggable={editor.activeTool === "select"}
-                onDragStart={(event) => handleWallDragStart(event, wall.id)}
-                onDragMove={(event) => handleWallDragMove(event, wall.id)}
-                onDragEnd={(event) => handleWallDragEnd(event, wall.id)}
-                onSelect={() =>
-                  editor.setSelection({ entity: "wall", id: wall.id })
-                }
-              />
-            );
-          })}
-
-          {editor.map.edges.map((edge) => {
-            const from = editor.nodeLookup.get(edge.fromNodeId);
-            const to = editor.nodeLookup.get(edge.toNodeId);
-            if (!from || !to) {
-              return null;
-            }
-
-            const isSelected =
-              editor.selection.entity === "edge" &&
-              editor.selection.id === edge.id;
-
-            return (
-              <EdgeItem
-                key={edge.id}
-                edge={edge}
-                from={from}
-                to={to}
-                isSelected={isSelected}
-                label={formatDistance(edge.distanceMeters)}
-                onSelect={() =>
-                  editor.setSelection({ entity: "edge", id: edge.id })
-                }
-              />
-            );
-          })}
-
-          {editor.map.nodes.map((node) => {
-            const isSelected =
-              editor.selection.entity === "node" &&
-              editor.selection.id === node.id;
-            const isEdgeStart = editor.edgeStartNodeId === node.id;
-            return (
-              <NodeItem
-                key={node.id}
-                node={node}
-                isSelected={isSelected}
-                isEdgeStart={isEdgeStart}
-                draggable={editor.activeTool === "select"}
-                onDragStart={(event) => handleNodeDragStart(event, node.id)}
-                onDragMove={(event) => handleNodeDragMove(event, node.id)}
-                onDragEnd={(event) => handleNodeDragEnd(event, node.id)}
-                onClick={() => handleNodeClick(node)}
-              />
-            );
-          })}
-
-          {editor.draftPoints.length > 0 && (
-            <>
-              <Line
-                points={toFlatPoints(editor.draftPoints)}
-                stroke={editor.activeTool === "room" ? "#2563eb" : "#dc2626"}
-                strokeWidth={2}
-                dash={[9, 6]}
-                lineCap="round"
-                lineJoin="round"
-                closed={
-                  editor.activeTool === "room" && editor.draftPoints.length >= 3
-                }
-              />
-              {editor.draftPoints.map((point, idx) => (
-                <Circle
-                  key={`draft-point-${idx}`}
-                  x={point.x}
-                  y={point.y}
-                  radius={5}
-                  fill={editor.activeTool === "room" ? "#2563eb" : "#dc2626"}
-                  stroke="#ffffff"
-                  strokeWidth={1}
-                  listening={false}
+          <Layer>
+            {editor.map.rooms.map((room) => {
+              const isSelected =
+                editor.selection.entity === "room" &&
+                editor.selection.id === room.id;
+              return (
+                <RoomItem
+                  key={room.id}
+                  room={room}
+                  isSelected={isSelected}
+                  draggable={editor.activeTool === "select"}
+                  onDragStart={(event) => handleRoomDragStart(event, room.id)}
+                  onDragMove={(event) => handleRoomDragMove(event, room.id)}
+                  onDragEnd={(event) => handleRoomDragEnd(event, room.id)}
+                  onSelect={() => {
+                    if (canSelectItems) {
+                      editor.setSelection({ entity: "room", id: room.id });
+                    }
+                  }}
                 />
-              ))}
-            </>
-          )}
-        </Layer>
-      </Stage>
+              );
+            })}
+
+            {editor.map.walls.map((wall) => {
+              const isSelected =
+                editor.selection.entity === "wall" &&
+                editor.selection.id === wall.id;
+              return (
+                <WallItem
+                  key={wall.id}
+                  wall={wall}
+                  isSelected={isSelected}
+                  draggable={editor.activeTool === "select"}
+                  onDragStart={(event) => handleWallDragStart(event, wall.id)}
+                  onDragMove={(event) => handleWallDragMove(event, wall.id)}
+                  onDragEnd={(event) => handleWallDragEnd(event, wall.id)}
+                  onSelect={() => {
+                    if (canSelectItems) {
+                      editor.setSelection({ entity: "wall", id: wall.id });
+                    }
+                  }}
+                />
+              );
+            })}
+
+            {editor.map.edges.map((edge) => {
+              const from = editor.nodeLookup.get(edge.fromNodeId);
+              const to = editor.nodeLookup.get(edge.toNodeId);
+              if (!from || !to) {
+                return null;
+              }
+
+              const isSelected =
+                editor.selection.entity === "edge" &&
+                editor.selection.id === edge.id;
+
+              return (
+                <EdgeItem
+                  key={edge.id}
+                  edge={edge}
+                  from={from}
+                  to={to}
+                  isSelected={isSelected}
+                  label={formatDistance(edge.distanceMeters)}
+                  onSelect={() => {
+                    if (canSelectItems) {
+                      editor.setSelection({ entity: "edge", id: edge.id });
+                    }
+                  }}
+                />
+              );
+            })}
+
+            {editor.map.nodes.map((node) => {
+              const isSelected =
+                editor.selection.entity === "node" &&
+                editor.selection.id === node.id;
+              const isEdgeStart = editor.edgeStartNodeId === node.id;
+              return (
+                <NodeItem
+                  key={node.id}
+                  node={node}
+                  isSelected={isSelected}
+                  isEdgeStart={isEdgeStart}
+                  draggable={editor.activeTool === "select"}
+                  onDragStart={(event) => handleNodeDragStart(event, node.id)}
+                  onDragMove={(event) => handleNodeDragMove(event, node.id)}
+                  onDragEnd={(event) => handleNodeDragEnd(event, node.id)}
+                  onClick={() => handleNodeClick(node)}
+                />
+              );
+            })}
+
+            {editor.draftPoints.length > 0 && (
+              <>
+                <Line
+                  points={toFlatPoints(editor.draftPoints)}
+                  stroke={editor.activeTool === "room" ? "#2563eb" : "#dc2626"}
+                  strokeWidth={2}
+                  dash={[9, 6]}
+                  lineCap="round"
+                  lineJoin="round"
+                  closed={
+                    editor.activeTool === "room" &&
+                    editor.draftPoints.length >= 3
+                  }
+                />
+                {editor.draftPoints.map((point, idx) => (
+                  <Circle
+                    key={`draft-point-${idx}`}
+                    x={point.x}
+                    y={point.y}
+                    radius={5}
+                    fill={editor.activeTool === "room" ? "#2563eb" : "#dc2626"}
+                    stroke="#ffffff"
+                    strokeWidth={1}
+                    listening={false}
+                  />
+                ))}
+              </>
+            )}
+          </Layer>
+        </Stage>
+      </div>
     </main>
   );
 };

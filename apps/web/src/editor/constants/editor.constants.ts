@@ -1,23 +1,15 @@
-import type { FloorMap, ID, NodeKind, PortalKind } from "@indoor/map-types";
+import type { FloorMap, ID, PortalKind } from "@indoor/map-types";
+import type { Tool } from "../types";
 
-export const ADDABLE_NODE_KINDS: Exclude<NodeKind, "point">[] = [
-  "intersection",
-  "portal",
-  "poi",
-  "anchor",
-];
-
-export const NODE_TOOL_ORDER: Array<
-  "select" | Exclude<NodeKind, "point"> | "edge" | "wall" | "room"
-> = [
+export const NODE_TOOL_ORDER: Tool[] = [
   "select",
-  "intersection",
-  "portal",
   "poi",
-  "anchor",
   "edge",
-  "wall",
+  "qr",
+  "point",
+  "portal",
   "room",
+  "wall",
 ];
 
 export const DEFAULT_PORTAL_KIND: PortalKind = "entrance";
@@ -33,39 +25,35 @@ export const makeId = (prefix: string): ID => {
 };
 
 export const INITIAL_FLOOR_MAP: FloorMap = {
-  id: "map-demo",
-  buildingId: "building-a",
-  floorId: "floor-1",
-  name: "Ground Floor",
+  id: "simple-test-map",
+  buildingId: "test-building",
+  floorId: "Ground Floor",
+  name: "My Graph",
   metersPerPixel: 0.05,
   nodes: [
     {
-      id: "node-entrance",
-      floorId: "floor-1",
-      kind: "portal",
-      position: { x: 160, y: 320 },
-      data: {
-        id: "portal-data-entrance",
-        nodeId: "node-entrance",
-        portalKind: "entrance",
-      },
+      id: "node-a",
+      floorId: "Ground Floor",
+      kind: "point",
+      position: { x: 200, y: 300 },
+      data: undefined,
     },
     {
-      id: "node-hall",
-      floorId: "floor-1",
-      kind: "intersection",
-      position: { x: 340, y: 320 },
+      id: "node-b",
+      floorId: "Ground Floor",
+      kind: "point",
+      position: { x: 600, y: 300 },
       data: undefined,
     },
   ],
   edges: [
     {
-      id: "edge-1",
+      id: "edge-a-b",
       kind: "walk",
-      floorId: "floor-1",
-      fromNodeId: "node-entrance",
-      toNodeId: "node-hall",
-      distanceMeters: 9,
+      floorId: "Ground Floor",
+      fromNodeId: "node-a",
+      toNodeId: "node-b",
+      distanceMeters: 10,
       geometry: { strokeWidth: 3 },
     },
   ],

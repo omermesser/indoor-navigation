@@ -15,7 +15,7 @@ const extractNodeText = (node: MapNode): string | undefined => {
     case "poi":
       value = node.data.label;
       break;
-    case "anchor":
+    case "qr":
       value = node.data.label;
       break;
     default:

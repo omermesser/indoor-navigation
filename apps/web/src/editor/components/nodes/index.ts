@@ -1,7 +1,6 @@
 import type { JSX } from "react";
 import type { MapNode } from "@indoor/map-types";
-import { AnchorNodeShape } from "./AnchorNodeShape";
-import { IntersectionNodeShape } from "./IntersectionNodeShape";
+import { QrNodeShape } from "./QrNodeShape";
 import { PoiNodeShape } from "./PoiNodeShape";
 import { PointNodeShape } from "./PointNodeShape";
 import { PortalNodeShape } from "./PortalNodeShape";
@@ -14,8 +13,7 @@ export type NodeShapeSharedProps = {
 export const nodeShapes = {
   point: PointNodeShape,
   poi: PoiNodeShape,
-  anchor: AnchorNodeShape,
-  intersection: IntersectionNodeShape,
+  qr: QrNodeShape,
   portal: PortalNodeShape,
 } satisfies {
   [K in MapNode["kind"]]: (

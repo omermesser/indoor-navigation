@@ -5,7 +5,7 @@ export type Point = {
   y: number;
 };
 
-export type NodeKind = "point" | "poi" | "anchor" | "intersection" | "portal";
+export type NodeKind = "point" | "poi" | "qr" | "portal";
 
 export type PortalKind =
   | "entrance"
@@ -38,7 +38,7 @@ export type PoiNodeData = NodeData<{
   keywords?: string[];
 }>;
 
-export type AnchorNodeData = NodeData<{
+export type QrNodeData = NodeData<{
   code: string;
   label?: string;
 }>;
@@ -51,18 +51,11 @@ export type PointNode = Node<"point", undefined>;
 
 export type PoiNode = Node<"poi", PoiNodeData>;
 
-export type AnchorNode = Node<"anchor", AnchorNodeData>;
-
-export type IntersectionNode = Node<"intersection", undefined>;
+export type QrNode = Node<"qr", QrNodeData>;
 
 export type PortalNode = Node<"portal", PortalNodeData>;
 
-export type MapNode =
-  | PointNode
-  | PoiNode
-  | AnchorNode
-  | PortalNode
-  | IntersectionNode;
+export type MapNode = PointNode | PoiNode | QrNode | PortalNode;
 
 export type Building = {
   id: ID;

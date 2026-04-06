@@ -1,12 +1,12 @@
 import { Rect } from "react-konva";
-import type { AnchorNode } from "@indoor/map-types";
+import type { QrNode } from "@indoor/map-types";
 
-export const AnchorNodeShape = ({
+export const QrNodeShape = ({
   node,
   fill,
   radius,
 }: {
-  node: AnchorNode;
+  node: QrNode;
   fill: string;
   radius: number;
 }) => {
