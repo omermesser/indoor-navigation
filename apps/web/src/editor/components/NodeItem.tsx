@@ -1,7 +1,30 @@
-import { Circle, Group, Text } from "react-konva";
+import { Group, Text } from "react-konva";
+import type { JSX } from "react";
 import type { KonvaEventObject } from "konva/lib/Node";
 import type { MapNode } from "@indoor/map-types";
 import { getNodeFillColor } from "../constants/colors";
+import { nodeShapes } from "./nodes";
+
+const extractNodeText = (node: MapNode): string | undefined => {
+  let value: string | undefined;
+
+  switch (node.kind) {
+    case "portal":
+      value = node.data.portalKind;
+      break;
+    case "poi":
+      value = node.data.label;
+      break;
+    case "qr":
+      value = node.data.label;
+      break;
+    default:
+      value = undefined;
+      break;
+  }
+
+  return value && value.trim() ? value : undefined;
+};
 
 type Props = {
   node: MapNode;
@@ -23,28 +46,38 @@ export const NodeItem = ({
   onDragMove,
   onDragEnd,
   onClick,
-}: Props) => (
-  <Group>
-    <Circle
+}: Props) => {
+  const radius = isEdgeStart ? 11 : 9;
+  const fill = getNodeFillColor(isSelected, isEdgeStart, node.kind);
+  const nodeText = extractNodeText(node);
+
+  const ShapeComponent = nodeShapes[node.kind] as (props: {
+    node: typeof node;
+    fill: string;
+    radius: number;
+  }) => JSX.Element;
+
+  return (
+    <Group
       x={node.position.x}
       y={node.position.y}
-      radius={isEdgeStart ? 11 : 9}
-      fill={getNodeFillColor(isSelected, isEdgeStart)}
-      stroke="#ffffff"
-      strokeWidth={2}
       draggable={draggable}
       onDragStart={onDragStart}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
       onClick={onClick}
-    />
-    <Text
-      x={node.position.x + 12}
-      y={node.position.y - 18}
-      text={node.label}
-      fill="#0f172a"
-      fontSize={13}
-      listening={false}
-    />
-  </Group>
-);
+    >
+      <ShapeComponent node={node} fill={fill} radius={radius} />
+      {nodeText ? (
+        <Text
+          x={12}
+          y={-18}
+          text={nodeText}
+          fill="#0f172a"
+          fontSize={13}
+          listening={false}
+        />
+      ) : null}
+    </Group>
+  );
+};

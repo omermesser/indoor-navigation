@@ -1,40 +1,12 @@
-import type { MapEdge } from "@indoor/map-types";
-import type { GridVisibility } from "../types";
+import type { MapEdge, MapNode } from "@indoor/map-types";
 
-type GridPalette = {
-  mainColor: string;
-  minorColor: string;
-  mainWidth: number;
-  minorWidth: number;
-};
-
-const GRID_PALETTES: Record<GridVisibility, GridPalette> = {
-  light: {
-    mainColor: "#f0f4f8",
-    minorColor: "#f5f8fb",
-    mainWidth: 0.5,
-    minorWidth: 0.2,
-  },
-  medium: {
-    mainColor: "#d0dce8",
-    minorColor: "#e5eef7",
-    mainWidth: 1,
-    minorWidth: 0.5,
-  },
-  dark: {
-    mainColor: "#a0b4d0",
-    minorColor: "#d0dce8",
-    mainWidth: 1.5,
-    minorWidth: 0.8,
-  },
-};
-
-export const getGridPalette = (visibility: GridVisibility): GridPalette =>
-  GRID_PALETTES[visibility];
+export const GRID_DOT_COLOR = "#808080";
+export const GRID_DOT_RADIUS = 0.55;
 
 export const getNodeFillColor = (
   isSelected: boolean,
   isEdgeStart: boolean,
+  kind?: MapNode["kind"],
 ): string => {
   if (isSelected) {
     return "#f97316";
@@ -42,7 +14,18 @@ export const getNodeFillColor = (
   if (isEdgeStart) {
     return "#0ea5e9";
   }
-  return "#030213";
+
+  // Default colors by node kind
+  switch (kind) {
+    case "qr":
+      return "#2563eb";
+    case "poi":
+      return "#059669";
+    case "point":
+    case "portal":
+    default:
+      return "#030213";
+  }
 };
 
 export const getEdgeStrokeColor = (isSelected: boolean): string =>

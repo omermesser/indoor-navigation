@@ -1,6 +1,18 @@
-import type { FloorMap, ID, NodeKind } from "@indoor/map-types";
+import type { FloorMap, ID, PortalKind } from "@indoor/map-types";
+import type { Tool } from "../types";
 
-export const NODE_KINDS: NodeKind[] = ["intersection", "room", "portal", "poi"];
+export const NODE_TOOL_ORDER: Tool[] = [
+  "select",
+  "poi",
+  "edge",
+  "qr",
+  "point",
+  "portal",
+  "room",
+  "wall",
+];
+
+export const DEFAULT_PORTAL_KIND: PortalKind = "entrance";
 
 export const formatDistance = (meters: number): string =>
   `${meters.toFixed(1)}m`;
@@ -13,41 +25,39 @@ export const makeId = (prefix: string): ID => {
 };
 
 export const INITIAL_FLOOR_MAP: FloorMap = {
-  id: "map-demo",
-  buildingId: "building-a",
-  floorId: "floor-1",
-  name: "Ground Floor",
+  id: "simple-test-map",
+  buildingId: "test-building",
+  floorId: "Ground Floor",
+  name: "My Graph",
   metersPerPixel: 0.05,
   nodes: [
     {
-      id: "node-entrance",
-      floorId: "floor-1",
-      kind: "portal",
-      position: { x: 160, y: 320 },
-      label: "Main Entrance",
+      id: "node-a",
+      floorId: "Ground Floor",
+      kind: "point",
+      position: { x: 200, y: 300 },
+      data: undefined,
     },
     {
-      id: "node-hall",
-      floorId: "floor-1",
-      kind: "intersection",
-      position: { x: 340, y: 320 },
-      label: "Hall Junction",
+      id: "node-b",
+      floorId: "Ground Floor",
+      kind: "point",
+      position: { x: 600, y: 300 },
+      data: undefined,
     },
   ],
   edges: [
     {
-      id: "edge-1",
+      id: "edge-a-b",
       kind: "walk",
-      floorId: "floor-1",
-      fromNodeId: "node-entrance",
-      toNodeId: "node-hall",
-      distanceMeters: 9,
-      geometry: { tension: 0 },
+      floorId: "Ground Floor",
+      fromNodeId: "node-a",
+      toNodeId: "node-b",
+      distanceMeters: 10,
+      geometry: { strokeWidth: 3 },
     },
   ],
   walls: [],
   rooms: [],
-  pois: [],
-  qrAnchors: [],
   updatedAt: new Date().toISOString(),
 };

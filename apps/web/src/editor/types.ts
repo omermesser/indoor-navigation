@@ -1,6 +1,14 @@
 import type { ID } from "@indoor/map-types";
 
-export type Tool = "select" | "node" | "edge" | "wall" | "room";
+export type Tool =
+  | "select"
+  | "point"
+  | "portal"
+  | "poi"
+  | "qr"
+  | "edge"
+  | "wall"
+  | "room";
 
 export type Selection =
   | { entity: "none" }
@@ -8,5 +16,3 @@ export type Selection =
   | { entity: "edge"; id: ID }
   | { entity: "wall"; id: ID }
   | { entity: "room"; id: ID };
-
-export type GridVisibility = "light" | "medium" | "dark";

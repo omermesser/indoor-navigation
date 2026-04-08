@@ -14,26 +14,33 @@ import type {
   Room,
   Wall,
 } from "@indoor/map-types";
-import type { GridVisibility, Selection, Tool } from "../types";
+import type { Selection, Tool } from "../types";
 import { INITIAL_FLOOR_MAP, makeId } from "../constants/editor.constants";
 import { distanceBetween, polygonAreaInPixels } from "../utils/geometry";
+import {
+  createNodeByKind,
+  getNodeSummary,
+  type AddableNodeKind,
+} from "./editor-context.utils";
 
 export type EditorContextType = {
   // State
   map: FloorMap;
   activeTool: Tool;
   selection: Selection;
+  isInspectorOpen: boolean;
+  zoomLevel: number;
   edgeStartNodeId: ID | null;
   draftPoints: Point[];
-  gridVisibility: GridVisibility;
   canvasResetTrigger: number;
 
   // Setters
   setActiveTool: (tool: Tool) => void;
   setSelection: (selection: Selection) => void;
+  setIsInspectorOpen: (open: boolean) => void;
+  setZoomLevel: (zoom: number) => void;
   setEdgeStartNodeId: (id: ID | null) => void;
   setDraftPoints: (points: Point[]) => void;
-  setGridVisibility: (visibility: GridVisibility) => void;
   setMap: (updateFn: (current: FloorMap) => FloorMap) => void;
 
   // Derived state
@@ -45,16 +52,15 @@ export type EditorContextType = {
   selectedSummary: string;
 
   // CRUD operations
-  createNode: (
-    position: Point,
-    kind?: "intersection" | "room" | "portal" | "poi",
-  ) => MapNode;
+  createNode: (position: Point, kind: AddableNodeKind) => MapNode;
   createEdge: (fromNodeId: ID, toNodeId: ID) => MapEdge | null;
   createWall: (points: Point[]) => Wall | null;
   createRoom: (points: Point[]) => Room | null;
   deleteSelection: () => void;
-  updateSelectedNode: (patch: Partial<MapNode>) => void;
+  updateSelectedNode: (updater: (node: MapNode) => MapNode) => void;
   updateSelectedEdgeWidth: (width: number) => void;
+  updateSelectedWall: (updater: (wall: Wall) => Wall) => void;
+  updateSelectedRoom: (updater: (room: Room) => Room) => void;
   setMapName: (name: string) => void;
   setMetersPerPixel: (value: number) => void;
 
@@ -66,17 +72,16 @@ export type EditorContextType = {
 const EditorContext = createContext<EditorContextType | null>(null);
 
 export const EditorProvider = ({ children }: { children: ReactNode }) => {
-  const [map, setMapState] = useState<FloorMap>(INITIAL_FLOOR_MAP);
+  const [map, setMap] = useState<FloorMap>(INITIAL_FLOOR_MAP);
 
-  const setMap = (updateFn: (current: FloorMap) => FloorMap) => {
-    setMapState((current) => updateFn(current));
-  };
-
-  const [activeTool, setActiveTool] = useState<Tool>("select");
-  const [selection, setSelection] = useState<Selection>({ entity: "none" });
+  const [activeTool, setActiveToolState] = useState<Tool>("select");
+  const [selection, setSelectionState] = useState<Selection>({
+    entity: "none",
+  });
+  const [isInspectorOpen, setIsInspectorOpen] = useState(true);
+  const [zoomLevel, setZoomLevel] = useState(100);
   const [edgeStartNodeId, setEdgeStartNodeId] = useState<ID | null>(null);
   const [draftPoints, setDraftPoints] = useState<Point[]>([]);
-  const [gridVisibility, setGridVisibility] = useState<GridVisibility>("dark");
   const [canvasResetTrigger, setCanvasResetTrigger] = useState(0);
 
   // Derived state
@@ -106,25 +111,29 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       ? (map.rooms.find((room) => room.id === selection.id) ?? null)
       : null;
 
-  const selectedSummary =
-    selectedNode?.label ??
-    selectedRoom?.name ??
-    selectedWall?.id ??
-    selectedEdge?.id ??
-    "None";
+  const selectedSummary = selectedNode
+    ? getNodeSummary(selectedNode)
+    : (selectedRoom?.name ?? selectedWall?.id ?? selectedEdge?.id ?? "None");
+
+  const setActiveTool = (tool: Tool) => {
+    setActiveToolState((currentTool) => {
+      if (currentTool !== tool) {
+        setSelectionState({ entity: "none" });
+      }
+      return tool;
+    });
+  };
+
+  const setSelection = (nextSelection: Selection) => {
+    setSelectionState(nextSelection);
+    if (nextSelection.entity !== "none") {
+      setIsInspectorOpen(true);
+    }
+  };
 
   // CRUD operations
-  const createNode = (
-    position: Point,
-    kind: "intersection" | "room" | "portal" | "poi" = "intersection",
-  ) => {
-    const node: MapNode = {
-      id: makeId("node"),
-      floorId: map.floorId,
-      kind,
-      position,
-      label: `Node ${map.nodes.length + 1}`,
-    };
+  const createNode = (position: Point, kind: AddableNodeKind) => {
+    const node = createNodeByKind(map.floorId, position, kind);
 
     setMap((current) => ({
       ...current,
@@ -143,6 +152,14 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       return null;
     }
 
+    const edgeExists = map.edges.some(
+      (edge) => edge.fromNodeId === fromNodeId && edge.toNodeId === toNodeId,
+    );
+
+    if (edgeExists) {
+      return null;
+    }
+
     const distanceMeters =
       distanceBetween(fromNode.position, toNode.position) * map.metersPerPixel;
 
@@ -153,7 +170,7 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       fromNodeId,
       toNodeId,
       distanceMeters,
-      geometry: { tension: 0, strokeWidth: 3 },
+      geometry: { strokeWidth: 3 },
     };
 
     setMap((current) => ({
@@ -219,6 +236,7 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
 
     setMap((current) => {
       if (selection.entity === "node") {
+        setEdgeStartNodeId(null);
         return {
           ...current,
           nodes: current.nodes.filter((node) => node.id !== selection.id),
@@ -226,10 +244,6 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
             (edge) =>
               edge.fromNodeId !== selection.id &&
               edge.toNodeId !== selection.id,
-          ),
-          pois: current.pois.filter((poi) => poi.nodeId !== selection.id),
-          qrAnchors: current.qrAnchors.filter(
-            (anchor) => anchor.nodeId !== selection.id,
           ),
           updatedAt: new Date().toISOString(),
         };
@@ -261,19 +275,15 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
     setSelection({ entity: "none" });
   };
 
-  const updateSelectedNode = (patch: Partial<MapNode>) => {
+  const updateSelectedNode = (updater: (node: MapNode) => MapNode) => {
     if (!selectedNode) {
       return;
     }
+
     setMap((current) => ({
       ...current,
       nodes: current.nodes.map((node) =>
-        node.id === selectedNode.id
-          ? {
-              ...node,
-              ...patch,
-            }
-          : node,
+        node.id === selectedNode.id ? updater(node) : node,
       ),
       updatedAt: new Date().toISOString(),
     }));
@@ -298,6 +308,34 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
               },
             }
           : edge,
+      ),
+      updatedAt: new Date().toISOString(),
+    }));
+  };
+
+  const updateSelectedWall = (updater: (wall: Wall) => Wall) => {
+    if (!selectedWall) {
+      return;
+    }
+
+    setMap((current) => ({
+      ...current,
+      walls: current.walls.map((wall) =>
+        wall.id === selectedWall.id ? updater(wall) : wall,
+      ),
+      updatedAt: new Date().toISOString(),
+    }));
+  };
+
+  const updateSelectedRoom = (updater: (room: Room) => Room) => {
+    if (!selectedRoom) {
+      return;
+    }
+
+    setMap((current) => ({
+      ...current,
+      rooms: current.rooms.map((room) =>
+        room.id === selectedRoom.id ? updater(room) : room,
       ),
       updatedAt: new Date().toISOString(),
     }));
@@ -334,17 +372,19 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
     map,
     activeTool,
     selection,
+    isInspectorOpen,
+    zoomLevel,
     edgeStartNodeId,
     draftPoints,
-    gridVisibility,
     canvasResetTrigger,
 
     // Setters
     setActiveTool,
     setSelection,
+    setIsInspectorOpen,
+    setZoomLevel,
     setEdgeStartNodeId,
     setDraftPoints,
-    setGridVisibility,
     setMap,
 
     // Derived state
@@ -363,6 +403,8 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
     deleteSelection,
     updateSelectedNode,
     updateSelectedEdgeWidth,
+    updateSelectedWall,
+    updateSelectedRoom,
     setMapName,
     setMetersPerPixel,
 

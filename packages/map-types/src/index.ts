@@ -6,7 +6,7 @@ export interface Point {
   y: number;
 }
 
-export type NodeKind = "intersection" | "room" | "portal" | "poi";
+export type NodeKind = "point" | "poi" | "qr" | "portal";
 
 export interface MapNode {
   id: ID;
@@ -18,6 +18,71 @@ export interface MapNode {
 
 export interface MapEdgeGeometry {
   tension?: number;
+export type PortalKind =
+  | "entrance"
+  | "exit"
+  | "stairs"
+  | "elevator"
+  | "escalator";
+
+export type NodeBase = {
+  id: ID;
+  floorId: ID;
+  position: Point;
+};
+
+export type NodeDataBase = {
+  id: ID;
+  nodeId: ID;
+};
+
+export type NodeData<D> = NodeDataBase & D;
+
+export type Node<K extends NodeKind, D> = NodeBase & {
+  kind: K;
+  data: D;
+};
+
+export type PoiNodeData = NodeData<{
+  label: string;
+  category?: string;
+  keywords?: string[];
+}>;
+
+export type QrNodeData = NodeData<{
+  code: string;
+  label?: string;
+}>;
+
+export type PortalNodeData = NodeData<{
+  portalKind: PortalKind;
+}>;
+
+export type PointNode = Node<"point", undefined>;
+
+export type PoiNode = Node<"poi", PoiNodeData>;
+
+export type QrNode = Node<"qr", QrNodeData>;
+
+export type PortalNode = Node<"portal", PortalNodeData>;
+
+export type MapNode = PointNode | PoiNode | QrNode | PortalNode;
+
+export type Building = {
+  id: ID;
+  name: string;
+  floorIds: ID[];
+};
+
+export type FloorLevel = {
+  id: ID;
+  buildingId: ID;
+  index: number;
+  label: string;
+};
+
+export type EdgeGeometry = {
+  // Visual stroke width in pixels when rendering editor edges
   strokeWidth?: number;
 }
 
@@ -45,9 +110,9 @@ export interface Room {
   sizeM2: number;
   entryNodeIds: ID[];
   outline?: Point[];
-}
+};
 
-export interface FloorMap {
+export type FloorMap = {
   id: ID;
   buildingId: ID;
   floorId: ID;
@@ -57,8 +122,6 @@ export interface FloorMap {
   edges: MapEdge[];
   walls: Wall[];
   rooms: Room[];
-  pois: PointOfInterest[];
-  qrAnchors: QrAnchor[];
   updatedAt: string;
 }
 
