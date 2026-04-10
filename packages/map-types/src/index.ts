@@ -62,12 +62,15 @@ export type PortalNode = Node<"portal", PortalNodeData>;
 
 export type MapNode = PointNode | PoiNode | QrNode | PortalNode;
 
-export type FloorLevel = {
-  id: ID;
-  buildingId: ID;
-  index: number;
-  label: string;
-};
+export interface Floor {
+  id: EntityId;
+  buildingId: EntityId;
+  level: number;
+  name: string;
+  pixelsPerMeter: number;
+  metersPerPixel?: number;
+  schemaVersion?: string;
+}
 
 export interface MapEdge {
   id: ID;
@@ -105,8 +108,6 @@ export type FloorMap = {
   edges: MapEdge[];
   walls: Wall[];
   rooms: Room[];
-  pois: PointOfInterest[];
-  qrAnchors: QrAnchor[];
   updatedAt: string;
 };
 
@@ -115,16 +116,6 @@ export interface Building {
   name: string;
   code?: string;
   address?: string;
-}
-
-export interface Floor {
-  id: EntityId;
-  buildingId: EntityId;
-  level: number;
-  name: string;
-  pixelsPerMeter: number;
-  metersPerPixel?: number;
-  schemaVersion?: string;
 }
 
 export interface GraphNode {
@@ -145,50 +136,8 @@ export interface GraphEdge {
   isBidirectional?: boolean;
 }
 
-export interface PointOfInterest {
-  id: EntityId;
-  floorId: EntityId;
-  nodeId: EntityId;
-  name: string;
-  category?: string;
-  keywords?: string[];
-}
+export type PointOfInterest = PoiNodeData;
 
-export interface QrAnchor {
-  id: EntityId;
-  floorId: EntityId;
-  nodeId: EntityId;
-  code: string;
-  label?: string;
-}
+export type QrAnchor = QrNodeData;
 
-export interface BuildingsResponse {
-  buildings: Building[];
-}
-
-export interface FloorsResponse {
-  floors: Floor[];
-}
-
-export interface FloorGraphResponse {
-  floorId: EntityId;
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-}
-
-export interface FloorPoisResponse {
-  floorId: EntityId;
-  pois: PointOfInterest[];
-}
-
-export interface FloorAnchorsResponse {
-  floorId: EntityId;
-  anchors: QrAnchor[];
-}
-
-export interface ApiErrorPayload {
-  error: {
-    code: "BAD_REQUEST" | "NOT_FOUND" | "INTERNAL_ERROR";
-    message: string;
-  };
-}
+export * from "./api-types.js";
