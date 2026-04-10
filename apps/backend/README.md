@@ -27,7 +27,7 @@ npm run seed:tiny --workspace=apps/backend
 - `GET /health`
 - `GET /api/buildings`
 - `GET /api/buildings/:buildingId/floors`
-- `GET /api/floors/:floorId/graph`
+- `GET /api/floors/:floorId/map-base`
 - `GET /api/floors/:floorId/pois`
 - `GET /api/floors/:floorId/anchors`
 - `GET /api/floors/:floorId/map`
@@ -87,7 +87,7 @@ Recommended run order:
 What the checks validate:
 
 - Health endpoint response
-- Buildings/floors/graph/pois/anchors payload shape
+- Buildings/floors/map-base/pois/anchors payload shape
 - Tiny seed counts (8 nodes, 8 edges, 3 POIs, 0 anchors)
-- Edge-node referential integrity in graph payload
-- Negative case: unknown floor graph returns `404` with `NOT_FOUND`
+- Edge-node referential integrity in map-base payload
+- Negative case: unknown floor map-base returns `404` with `NOT_FOUND`

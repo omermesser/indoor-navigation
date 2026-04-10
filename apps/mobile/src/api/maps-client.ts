@@ -3,7 +3,7 @@ import type {
   BuildingsResponse,
   FloorAnchorsResponse,
   FloorMap,
-  FloorGraphResponse,
+  FloorMapBaseResponse,
   FloorPoisResponse,
   FloorsResponse,
 } from "@indoor/map-types";
@@ -52,11 +52,11 @@ export async function fetchFloors(buildingId: string): Promise<FloorsResponse> {
   );
 }
 
-export async function fetchFloorGraph(
+export async function fetchFloorMapBase(
   floorId: string,
-): Promise<FloorGraphResponse> {
-  return request<FloorGraphResponse>(
-    `/api/floors/${encodeURIComponent(floorId)}/graph`,
+): Promise<FloorMapBaseResponse> {
+  return request<FloorMapBaseResponse>(
+    `/api/floors/${encodeURIComponent(floorId)}/map-base`,
   );
 }
 

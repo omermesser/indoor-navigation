@@ -118,26 +118,4 @@ export interface Building {
   address?: string;
 }
 
-export interface GraphNode {
-  id: EntityId;
-  floorId: EntityId;
-  x: number;
-  y: number;
-  label?: string;
-  kind?: "hallway" | "room" | "portal" | "entrance" | "other" | NodeKind;
-}
-
-export interface GraphEdge {
-  id: EntityId;
-  floorId: EntityId;
-  fromNodeId: EntityId;
-  toNodeId: EntityId;
-  distanceMeters: number;
-  isBidirectional?: boolean;
-}
-
-export type PointOfInterest = PoiNodeData;
-
-export type QrAnchor = QrNodeData;
-
 export * from "./api-types.js";

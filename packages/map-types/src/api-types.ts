@@ -2,10 +2,10 @@ import type {
   Building,
   EntityId,
   Floor,
-  GraphEdge,
-  GraphNode,
-  PointOfInterest,
-  QrAnchor,
+  MapEdge,
+  NodeBase,
+  PoiNodeData,
+  QrNodeData,
 } from "./index.js";
 
 export interface BuildingsResponse {
@@ -16,20 +16,20 @@ export interface FloorsResponse {
   floors: Floor[];
 }
 
-export interface FloorGraphResponse {
+export interface FloorMapBaseResponse {
   floorId: EntityId;
-  nodes: GraphNode[];
-  edges: GraphEdge[];
+  nodes: NodeBase[];
+  edges: MapEdge[];
 }
 
 export interface FloorPoisResponse {
   floorId: EntityId;
-  pois: PointOfInterest[];
+  pois: PoiNodeData[];
 }
 
 export interface FloorAnchorsResponse {
   floorId: EntityId;
-  anchors: QrAnchor[];
+  anchors: QrNodeData[];
 }
 
 export interface ApiErrorPayload {

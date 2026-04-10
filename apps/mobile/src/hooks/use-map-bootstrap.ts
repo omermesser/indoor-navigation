@@ -2,17 +2,17 @@ import type {
   Building,
   Floor,
   FloorMap,
-  GraphEdge,
-  GraphNode,
-  PointOfInterest,
-  QrAnchor,
+  MapEdge,
+  NodeBase,
+  PoiNodeData,
+  QrNodeData,
 } from "@indoor/map-types";
 import { useEffect, useMemo, useState } from "react";
 
 import {
   fetchBuildings,
   fetchFloorAnchors,
-  fetchFloorGraph,
+  fetchFloorMapBase,
   fetchFloorPois,
   fetchFloorMap,
   fetchFloors,
@@ -25,10 +25,10 @@ export interface MapBootstrapState {
   errorMessage: string | null;
   building: Building | null;
   floor: Floor | null;
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  pois: PointOfInterest[];
-  anchors: QrAnchor[];
+  nodes: NodeBase[];
+  edges: MapEdge[];
+  pois: PoiNodeData[];
+  anchors: QrNodeData[];
   floorMap: FloorMap | null;
 }
 
@@ -73,9 +73,9 @@ export function useMapBootstrap(): MapBootstrapState & { reload: () => void } {
           throw new Error("No floors found for selected building");
         }
 
-        const [graphResponse, poisResponse, anchorsResponse] =
+        const [mapBaseResponse, poisResponse, anchorsResponse] =
           await Promise.all([
-            fetchFloorGraph(floor.id),
+            fetchFloorMapBase(floor.id),
             fetchFloorPois(floor.id),
             fetchFloorAnchors(floor.id),
           ]);
@@ -90,8 +90,8 @@ export function useMapBootstrap(): MapBootstrapState & { reload: () => void } {
           errorMessage: null,
           building,
           floor,
-          nodes: graphResponse.nodes,
-          edges: graphResponse.edges,
+          nodes: mapBaseResponse.nodes,
+          edges: mapBaseResponse.edges,
           pois: poisResponse.pois,
           anchors: anchorsResponse.anchors,
           floorMap,

@@ -4,21 +4,21 @@ import type {
   Floor,
   FloorAnchorsResponse,
   FloorMap,
-  FloorGraphResponse,
+  FloorMapBaseResponse,
   FloorPoisResponse,
   FloorsResponse,
-  GraphEdge,
-  GraphNode,
   MapEdge,
   MapNode,
+  NodeBase,
+  PoiNodeData,
   PortalKind,
   Point,
+  QrNodeData,
   Room,
-  PointOfInterest,
-  QrAnchor,
   Wall,
 } from "@indoor/map-types";
 import { Router } from "express";
+import type { Request, Response } from "express";
 
 import { badRequest, notFound } from "../errors.js";
 import { getDb } from "../lib/mongodb.js";
@@ -163,16 +163,46 @@ function readEdgeGeometry(value: unknown): MapEdge["geometry"] {
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-function mapEditorNode(doc: MongoEntity): MapNode {
+type MapNodeDataByNodeId = {
+  poiByNodeId: Map<string, PoiNodeData>;
+  anchorByNodeId: Map<string, QrNodeData>;
+};
+
+function mapEditorNode(
+  doc: MongoEntity,
+  dataByNodeId: MapNodeDataByNodeId,
+): MapNode {
   const nodeId = resolveId(doc);
   const floorId = coerceId(doc.floorId);
   const position = readPoint(doc.position) ?? {
     x: typeof doc.x === "number" ? doc.x : 0,
     y: typeof doc.y === "number" ? doc.y : 0,
   };
-  const kind = readNodeKind(doc.kind);
+  const sourceKind = readNodeKind(doc.kind);
+  const poiData = dataByNodeId.poiByNodeId.get(nodeId);
+  const anchorData = dataByNodeId.anchorByNodeId.get(nodeId);
 
-  if (kind === "poi") {
+  if (anchorData) {
+    return {
+      id: nodeId,
+      floorId,
+      kind: "qr",
+      position,
+      data: anchorData,
+    };
+  }
+
+  if (poiData) {
+    return {
+      id: nodeId,
+      floorId,
+      kind: "poi",
+      position,
+      data: poiData,
+    };
+  }
+
+  if (sourceKind === "poi") {
     const keywords = Array.isArray(doc.keywords)
       ? doc.keywords.filter(
           (entry): entry is string => typeof entry === "string",
@@ -182,7 +212,7 @@ function mapEditorNode(doc: MongoEntity): MapNode {
     return {
       id: nodeId,
       floorId,
-      kind,
+      kind: "poi",
       position,
       data: {
         id: `poi-${nodeId}`,
@@ -197,11 +227,11 @@ function mapEditorNode(doc: MongoEntity): MapNode {
     };
   }
 
-  if (kind === "qr") {
+  if (sourceKind === "qr") {
     return {
       id: nodeId,
       floorId,
-      kind,
+      kind: "qr",
       position,
       data: {
         id: `qr-${nodeId}`,
@@ -215,14 +245,14 @@ function mapEditorNode(doc: MongoEntity): MapNode {
     };
   }
 
-  if (kind === "portal") {
+  if (sourceKind === "portal") {
     const portalKindSource =
       doc.portalKind ?? (typeof doc.kind === "string" ? doc.kind : undefined);
 
     return {
       id: nodeId,
       floorId,
-      kind,
+      kind: "portal",
       position,
       data: {
         id: `portal-${nodeId}`,
@@ -235,7 +265,7 @@ function mapEditorNode(doc: MongoEntity): MapNode {
   return {
     id: nodeId,
     floorId,
-    kind,
+    kind: "point",
     position,
     data: undefined,
   };
@@ -305,7 +335,7 @@ function mapFloor(doc: MongoEntity): Floor {
   };
 }
 
-function mapNode(doc: MongoEntity): GraphNode {
+function mapNode(doc: MongoEntity): NodeBase {
   const position = readPoint(doc.position) ?? {
     x: typeof doc.x === "number" ? doc.x : 0,
     y: typeof doc.y === "number" ? doc.y : 0,
@@ -314,50 +344,45 @@ function mapNode(doc: MongoEntity): GraphNode {
   return {
     id: resolveId(doc),
     floorId: coerceId(doc.floorId),
-    x: position.x,
-    y: position.y,
-    label: typeof doc.label === "string" ? doc.label : undefined,
-    kind:
-      typeof doc.kind === "string"
-        ? (doc.kind as GraphNode["kind"])
-        : undefined,
+    position,
   };
 }
 
-function mapEdge(doc: MongoEntity): GraphEdge {
+function mapEdge(doc: MongoEntity): MapEdge {
   return {
     id: resolveId(doc),
+    kind: "walk",
     floorId: coerceId(doc.floorId),
     fromNodeId: coerceId(doc.fromNodeId),
     toNodeId: coerceId(doc.toNodeId),
     distanceMeters:
       typeof doc.distanceMeters === "number" ? doc.distanceMeters : 0,
-    isBidirectional:
-      typeof doc.isBidirectional === "boolean"
-        ? doc.isBidirectional
-        : undefined,
+    geometry: readEdgeGeometry(doc.geometry),
   };
 }
 
-function mapPoi(doc: MongoEntity): PointOfInterest {
+function mapPoi(doc: MongoEntity): PoiNodeData {
   const keywords = Array.isArray(doc.keywords)
     ? doc.keywords.filter((entry): entry is string => typeof entry === "string")
     : undefined;
 
   return {
     id: resolveId(doc),
-    floorId: coerceId(doc.floorId),
     nodeId: coerceId(doc.nodeId),
-    name: typeof doc.name === "string" ? doc.name : "",
+    label:
+      typeof doc.label === "string"
+        ? doc.label
+        : typeof doc.name === "string"
+          ? doc.name
+          : "",
     category: typeof doc.category === "string" ? doc.category : undefined,
     keywords,
   };
 }
 
-function mapAnchor(doc: MongoEntity): QrAnchor {
+function mapAnchor(doc: MongoEntity): QrNodeData {
   return {
     id: resolveId(doc),
-    floorId: coerceId(doc.floorId),
     nodeId: coerceId(doc.nodeId),
     code: typeof doc.code === "string" ? doc.code : "",
     label: typeof doc.label === "string" ? doc.label : undefined,
@@ -375,8 +400,6 @@ function toFloorMap(doc: MongoEntity, floorId: string): FloorMap {
     edges: [],
     walls: [],
     rooms: [],
-    pois: [],
-    qrAnchors: [],
     updatedAt:
       typeof doc.updatedAt === "string"
         ? doc.updatedAt
@@ -423,7 +446,10 @@ router.get("/buildings/:buildingId/floors", async (req, res) => {
   res.json(payload);
 });
 
-router.get("/floors/:floorId/graph", async (req, res) => {
+async function handleFloorMapBase(
+  req: Request<{ floorId: string }>,
+  res: Response,
+): Promise<void> {
   const floorId = requiredParam(req.params.floorId, "floorId");
   const db = await getDb();
 
@@ -437,14 +463,16 @@ router.get("/floors/:floorId/graph", async (req, res) => {
     db.collection("edges").find({ floorId }).toArray(),
   ]);
 
-  const payload: FloorGraphResponse = {
+  const payload: FloorMapBaseResponse = {
     floorId,
     nodes: nodeDocuments.map((doc) => mapNode(doc as MongoEntity)),
     edges: edgeDocuments.map((doc) => mapEdge(doc as MongoEntity)),
   };
 
   res.json(payload);
-});
+}
+
+router.get("/floors/:floorId/map-base", handleFloorMapBase);
 
 router.get("/floors/:floorId/pois", async (req, res) => {
   const floorId = requiredParam(req.params.floorId, "floorId");
@@ -516,14 +544,21 @@ router.get("/floors/:floorId/map", async (req, res) => {
     db.collection("qrAnchors").find({ floorId }).toArray(),
   ]);
 
+  const pois = poiDocuments.map((doc) => mapPoi(doc as MongoEntity));
+  const anchors = anchorDocuments.map((doc) => mapAnchor(doc as MongoEntity));
+  const dataByNodeId: MapNodeDataByNodeId = {
+    poiByNodeId: new Map(pois.map((poi) => [poi.nodeId, poi])),
+    anchorByNodeId: new Map(anchors.map((anchor) => [anchor.nodeId, anchor])),
+  };
+
   const payload = {
     ...toFloorMap(floorDocument as MongoEntity, floorId),
-    nodes: nodeDocuments.map((doc) => mapEditorNode(doc as MongoEntity)),
+    nodes: nodeDocuments.map((doc) =>
+      mapEditorNode(doc as MongoEntity, dataByNodeId),
+    ),
     edges: edgeDocuments.map((doc) => mapEditorEdge(doc as MongoEntity)),
     walls: wallDocuments.map((doc) => mapWall(doc as MongoEntity)),
     rooms: roomDocuments.map((doc) => mapRoom(doc as MongoEntity)),
-    pois: poiDocuments.map((doc) => mapPoi(doc as MongoEntity)),
-    qrAnchors: anchorDocuments.map((doc) => mapAnchor(doc as MongoEntity)),
   } satisfies FloorMap;
 
   res.json(payload);
