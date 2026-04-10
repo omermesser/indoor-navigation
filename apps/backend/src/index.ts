@@ -1,12 +1,71 @@
 import express from "express";
+import type { ApiErrorPayload } from "@indoor/map-types";
+
+import { config } from "./config.js";
+import { closeDbConnection } from "./lib/mongodb.js";
+import mapsRouter from "./routes/maps.js";
+import { ApiError } from "./errors.js";
+import { seedTinyMapData } from "./seed/seed-db.js";
 
 const app = express();
-const port = Number(process.env.PORT ?? 3001);
+const port = config.port;
+
+app.use(express.json());
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
-app.listen(port, () => {
+app.use("/api", mapsRouter);
+
+app.use(
+  (
+    error: unknown,
+    _req: express.Request,
+    res: express.Response<ApiErrorPayload>,
+    _next: express.NextFunction,
+  ) => {
+    if (error instanceof ApiError) {
+      res.status(error.statusCode).json({
+        error: {
+          code: error.code,
+          message: error.message,
+        },
+      });
+      return;
+    }
+
+    console.error(error);
+    res.status(500).json({
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "Unexpected server error",
+      },
+    });
+  },
+);
+
+if (config.seedOnStartup) {
+  await seedTinyMapData();
+  console.log("Tiny seed applied (without qr anchors)");
+}
+
+const server = app.listen(port, () => {
   console.log(`backend listening on http://localhost:${port}`);
+});
+
+async function shutdown(signal: string): Promise<void> {
+  console.log(`${signal} received, shutting down backend`);
+  server.close(async () => {
+    await closeDbConnection();
+    process.exit(0);
+  });
+}
+
+process.on("SIGINT", () => {
+  void shutdown("SIGINT");
+});
+
+process.on("SIGTERM", () => {
+  void shutdown("SIGTERM");
 });

@@ -1,12 +1,17 @@
 export type ID = string;
+export type EntityId = ID;
 
-export type Point = {
+export interface Point {
   x: number;
   y: number;
-};
+}
 
 export type NodeKind = "point" | "poi" | "qr" | "portal";
 
+export interface MapEdgeGeometry {
+  tension?: number;
+  strokeWidth?: number;
+}
 export type PortalKind =
   | "entrance"
   | "exit"
@@ -57,63 +62,41 @@ export type PortalNode = Node<"portal", PortalNodeData>;
 
 export type MapNode = PointNode | PoiNode | QrNode | PortalNode;
 
-export type Building = {
-  id: ID;
+export interface Floor {
+  id: EntityId;
+  buildingId: EntityId;
+  level: number;
   name: string;
-  floorIds: ID[];
-};
+  pixelsPerMeter: number;
+  metersPerPixel?: number;
+  schemaVersion?: string;
+}
 
-export type FloorLevel = {
-  id: ID;
-  buildingId: ID;
-  index: number;
-  label: string;
-};
-
-export type EdgeGeometry = {
-  // Visual stroke width in pixels when rendering editor edges
-  strokeWidth?: number;
-};
-
-export type WalkEdge = {
+export interface MapEdge {
   id: ID;
   kind: "walk";
   floorId: ID;
   fromNodeId: ID;
   toNodeId: ID;
   distanceMeters: number;
-  geometry?: EdgeGeometry;
-};
+  geometry?: MapEdgeGeometry;
+}
 
-export type PortalEdge = {
-  id: ID;
-  kind: "portal";
-  portalKind: PortalKind;
-  fromFloorId: ID;
-  toFloorId: ID;
-  fromNodeId: ID;
-  toNodeId: ID;
-  distanceMeters: number;
-  geometry?: EdgeGeometry;
-};
-
-export type MapEdge = WalkEdge | PortalEdge;
-
-export type Wall = {
+export interface Wall {
   id: ID;
   floorId: ID;
   points: Point[];
   isBlocking: boolean;
-};
+}
 
-export type Room = {
+export interface Room {
   id: ID;
   floorId: ID;
   name: string;
   sizeM2: number;
   entryNodeIds: ID[];
   outline?: Point[];
-};
+}
 
 export type FloorMap = {
   id: ID;
@@ -127,3 +110,12 @@ export type FloorMap = {
   rooms: Room[];
   updatedAt: string;
 };
+
+export interface Building {
+  id: EntityId;
+  name: string;
+  code?: string;
+  address?: string;
+}
+
+export * from "./api-types.js";
