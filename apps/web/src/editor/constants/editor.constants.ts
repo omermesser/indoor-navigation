@@ -24,7 +24,7 @@ export const makeId = (prefix: string): ID => {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
 };
 
-export const INITIAL_FLOOR_MAP = {
+export const INITIAL_FLOOR_MAP: FloorMap = {
   id: "simple-test-map",
   buildingId: "test-building",
   floorId: "Ground Floor",
@@ -57,5 +57,7 @@ export const INITIAL_FLOOR_MAP = {
       geometry: { strokeWidth: 3 },
     },
   ],
+  walls: [],
+  rooms: [],
   updatedAt: new Date().toISOString(),
-} as FloorMap;
+};
