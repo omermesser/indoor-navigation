@@ -10,6 +10,7 @@ export type NodeKind = "point" | "poi" | "qr" | "portal";
 
 export interface MapEdgeGeometry {
   tension?: number;
+  strokeWidth?: number;
 }
 export type PortalKind =
   | "entrance"
@@ -68,11 +69,6 @@ export type FloorLevel = {
   label: string;
 };
 
-export type EdgeGeometry = {
-  // Visual stroke width in pixels when rendering editor edges
-  strokeWidth?: number;
-};
-
 export interface MapEdge {
   id: ID;
   kind: "walk";
@@ -109,6 +105,8 @@ export type FloorMap = {
   edges: MapEdge[];
   walls: Wall[];
   rooms: Room[];
+  pois: PointOfInterest[];
+  qrAnchors: QrAnchor[];
   updatedAt: string;
 };
 

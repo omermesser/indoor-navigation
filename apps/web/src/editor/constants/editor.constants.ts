@@ -59,5 +59,7 @@ export const INITIAL_FLOOR_MAP: FloorMap = {
   ],
   walls: [],
   rooms: [],
+  pois: [],
+  qrAnchors: [],
   updatedAt: new Date().toISOString(),
 };

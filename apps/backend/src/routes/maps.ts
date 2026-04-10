@@ -11,6 +11,7 @@ import type {
   GraphNode,
   MapEdge,
   MapNode,
+  PortalKind,
   Point,
   Room,
   PointOfInterest,
@@ -108,12 +109,39 @@ function readMetersPerPixel(doc: MongoEntity): number {
 }
 
 function readNodeKind(value: unknown): MapNode["kind"] {
-  return value === "intersection" ||
+  if (
+    value === "point" ||
+    value === "poi" ||
+    value === "qr" ||
+    value === "portal"
+  ) {
+    return value;
+  }
+
+  if (
     value === "room" ||
-    value === "portal" ||
-    value === "poi"
+    value === "hallway" ||
+    value === "intersection" ||
+    value === "other"
+  ) {
+    return "point";
+  }
+
+  if (value === "entrance") {
+    return "portal";
+  }
+
+  return "point";
+}
+
+function readPortalKind(value: unknown): PortalKind {
+  return value === "entrance" ||
+    value === "exit" ||
+    value === "stairs" ||
+    value === "elevator" ||
+    value === "escalator"
     ? value
-    : "intersection";
+    : "stairs";
 }
 
 function readEdgeGeometry(value: unknown): MapEdge["geometry"] {
@@ -136,17 +164,80 @@ function readEdgeGeometry(value: unknown): MapEdge["geometry"] {
 }
 
 function mapEditorNode(doc: MongoEntity): MapNode {
+  const nodeId = resolveId(doc);
+  const floorId = coerceId(doc.floorId);
   const position = readPoint(doc.position) ?? {
     x: typeof doc.x === "number" ? doc.x : 0,
     y: typeof doc.y === "number" ? doc.y : 0,
   };
+  const kind = readNodeKind(doc.kind);
+
+  if (kind === "poi") {
+    const keywords = Array.isArray(doc.keywords)
+      ? doc.keywords.filter(
+          (entry): entry is string => typeof entry === "string",
+        )
+      : undefined;
+
+    return {
+      id: nodeId,
+      floorId,
+      kind,
+      position,
+      data: {
+        id: `poi-${nodeId}`,
+        nodeId,
+        label:
+          typeof doc.label === "string" && doc.label.trim().length > 0
+            ? doc.label
+            : nodeId,
+        category: typeof doc.category === "string" ? doc.category : undefined,
+        keywords,
+      },
+    };
+  }
+
+  if (kind === "qr") {
+    return {
+      id: nodeId,
+      floorId,
+      kind,
+      position,
+      data: {
+        id: `qr-${nodeId}`,
+        nodeId,
+        code:
+          typeof doc.code === "string" && doc.code.trim().length > 0
+            ? doc.code
+            : nodeId,
+        label: typeof doc.label === "string" ? doc.label : undefined,
+      },
+    };
+  }
+
+  if (kind === "portal") {
+    const portalKindSource =
+      doc.portalKind ?? (typeof doc.kind === "string" ? doc.kind : undefined);
+
+    return {
+      id: nodeId,
+      floorId,
+      kind,
+      position,
+      data: {
+        id: `portal-${nodeId}`,
+        nodeId,
+        portalKind: readPortalKind(portalKindSource),
+      },
+    };
+  }
 
   return {
-    id: resolveId(doc),
-    floorId: coerceId(doc.floorId),
-    kind: readNodeKind(doc.kind),
+    id: nodeId,
+    floorId,
+    kind,
     position,
-    label: typeof doc.label === "string" ? doc.label : undefined,
+    data: undefined,
   };
 }
 
