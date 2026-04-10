@@ -8,16 +8,9 @@ export interface Point {
 
 export type NodeKind = "point" | "poi" | "qr" | "portal";
 
-export interface MapNode {
-  id: ID;
-  floorId: ID;
-  kind: NodeKind;
-  position: Point;
-  label?: string;
-}
-
 export interface MapEdgeGeometry {
   tension?: number;
+}
 export type PortalKind =
   | "entrance"
   | "exit"
@@ -68,12 +61,6 @@ export type PortalNode = Node<"portal", PortalNodeData>;
 
 export type MapNode = PointNode | PoiNode | QrNode | PortalNode;
 
-export type Building = {
-  id: ID;
-  name: string;
-  floorIds: ID[];
-};
-
 export type FloorLevel = {
   id: ID;
   buildingId: ID;
@@ -84,7 +71,7 @@ export type FloorLevel = {
 export type EdgeGeometry = {
   // Visual stroke width in pixels when rendering editor edges
   strokeWidth?: number;
-}
+};
 
 export interface MapEdge {
   id: ID;
@@ -110,7 +97,7 @@ export interface Room {
   sizeM2: number;
   entryNodeIds: ID[];
   outline?: Point[];
-};
+}
 
 export type FloorMap = {
   id: ID;
@@ -123,7 +110,7 @@ export type FloorMap = {
   walls: Wall[];
   rooms: Room[];
   updatedAt: string;
-}
+};
 
 export interface Building {
   id: EntityId;
