@@ -18,10 +18,12 @@ export const formatDistance = (meters: number): string =>
   `${meters.toFixed(1)}m`;
 
 export const makeId = (prefix: string): ID => {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return `${prefix}-${crypto.randomUUID()}`;
-  }
-  return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
+  const uuid =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
+
+  return `${prefix}-${uuid}-temp`;
 };
 
 export const INITIAL_FLOOR_MAP: FloorMap = {
@@ -59,5 +61,4 @@ export const INITIAL_FLOOR_MAP: FloorMap = {
   ],
   walls: [],
   rooms: [],
-  updatedAt: new Date().toISOString(),
 };

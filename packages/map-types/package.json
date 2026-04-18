@@ -12,5 +12,8 @@
     "build": "tsc -b",
     "typecheck": "tsc -b --pretty false",
     "clean": "tsc -b --clean"
+  },
+  "dependencies": {
+    "zod": "^4.3.6"
   }
 }

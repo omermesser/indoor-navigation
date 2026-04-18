@@ -1,73 +1,27 @@
-# React + TypeScript + Vite
+# Indoor Map Editor (Web)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The web editor is the command center for building and managing indoor maps. It's built for speed and reliability using a "Local-First, Sync-Later" approach.
 
-Currently, two official plugins are available:
+## 🧠 How Data Flows
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+We use a custom synchronization engine (`useMapSync`) that keeps the UI fast while ensuring the backend stays consistent.
 
-## React Compiler
+### 1. The "Optimistic" UI
+When you move a node or draw a wall, the change happens **instantly** in the browser. We don't wait for the server to say "OK" before showing you the result.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### 2. The Waiting Room (`pendingCreates`)
+New entities (Nodes, Edges, etc.) are born with a temporary ID (e.g., `node_123-temp`). They hang out in a virtual "Waiting Room" until the backend gives them a permanent MongoDB ID.
 
-## Expanding the ESLint configuration
+### 3. Smart Dependencies (The "Edge" Case)
+Edges are smart. If you draw an Edge between two brand-new Nodes, the Edge will **wait** for the Nodes to finish saving and get their real IDs before it even tries to talk to the server. No more "Foreign Key" errors!
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+### 4. Patient Updates (Debouncing)
+When you drag a node, we don't spam the server with 60 requests per second. We wait for a brief pause in movement (400ms) before sending the final position.
 
-```js
-export default defineConfig([
-  globalIgnores(["dist"]),
-  {
-    files: ["**/*.{ts,tsx}"],
-    extends: [
-      // Other configs...
+### 5. Air-Tight Deletions (Zombie Cleanup)
+If you delete an entity while its creation is still "in-flight," we don't just forget about it. We wait for the server to finish creating it, grab the brand-new ID, and **immediately fire a follow-up delete**. This ensures the database stays clean and "Zombies" never haunt your refresh.
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ["./tsconfig.node.json", "./tsconfig.app.json"],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-]);
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from "eslint-plugin-react-x";
-import reactDom from "eslint-plugin-react-dom";
-
-export default defineConfig([
-  globalIgnores(["dist"]),
-  {
-    files: ["**/*.{ts,tsx}"],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs["recommended-typescript"],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ["./tsconfig.node.json", "./tsconfig.app.json"],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-]);
-```
+## 🛠 Tech Stack
+- **Frontend**: React + Vite + Vanilla CSS
+- **State**: Context API for UI state + Custom Hook for Sync logic
+- **Communication**: Axios + Zod for type-safe API calls

@@ -5,20 +5,25 @@
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
-    "dev": "node --watch dist/index.js",
+    "dev": "nodemon --watch src --ext ts --exec \"npm run build && node dist/index.js\"",
     "build": "tsc -b",
     "typecheck": "tsc -b --pretty false",
     "start": "node dist/index.js",
-    "seed:tiny": "npm run build && node dist/seed/run-seed.js",
+    "seed": "npm run build && node dist/seed/run-seed.js",
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@indoor/map-types": "0.0.1",
+    "@indoor/map-types": "*",
+    "@indoor/algorithms": "*",
+    "cors": "^2.8.6",
     "express": "5.2.1",
-    "mongodb": "^6.17.0"
+    "mongoose": "^9.4.1",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
-    "@types/node": "^24.12.0"
+    "@types/node": "^24.12.0",
+    "nodemon": "^3.1.14"
   }
 }

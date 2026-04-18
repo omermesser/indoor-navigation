@@ -1,12 +1,4 @@
-import type {
-  Building,
-  EntityId,
-  Floor,
-  MapEdge,
-  NodeBase,
-  PoiNodeData,
-  QrNodeData,
-} from "./index.js";
+import type { Building, Floor } from "./schemas.js";
 
 export interface BuildingsResponse {
   buildings: Building[];
@@ -14,22 +6,6 @@ export interface BuildingsResponse {
 
 export interface FloorsResponse {
   floors: Floor[];
-}
-
-export interface FloorMapBaseResponse {
-  floorId: EntityId;
-  nodes: NodeBase[];
-  edges: MapEdge[];
-}
-
-export interface FloorPoisResponse {
-  floorId: EntityId;
-  pois: PoiNodeData[];
-}
-
-export interface FloorAnchorsResponse {
-  floorId: EntityId;
-  anchors: QrNodeData[];
 }
 
 export interface ApiErrorPayload {

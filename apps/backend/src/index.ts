@@ -1,22 +1,34 @@
 import express from "express";
+import cors from "cors";
 import type { ApiErrorPayload } from "@indoor/map-types";
 
 import { config } from "./config.js";
 import { closeDbConnection } from "./lib/mongodb.js";
 import mapsRouter from "./routes/maps.js";
+import editorRouter from "./routes/editor.js";
 import { ApiError } from "./errors.js";
 import { seedTinyMapData } from "./seed/seed-db.js";
 
 const app = express();
 const port = config.port;
 
+app.use(
+  cors({
+    maxAge: 86400,
+  }),
+);
 app.use(express.json());
+
+// Ensure database connection
+import { connectToDatabase } from "./lib/mongodb.js";
+await connectToDatabase();
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
 app.use("/api", mapsRouter);
+app.use("/api", editorRouter);
 
 app.use(
   (

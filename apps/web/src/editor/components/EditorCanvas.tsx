@@ -15,6 +15,7 @@ import { formatDistance } from "../constants/editor.constants";
 import { distanceBetween } from "../utils/geometry";
 import { snapPointToGridWithOffset } from "../utils/grid";
 
+
 const NODE_TOOLS = ["point", "portal", "poi", "qr"] as const;
 const isNodeTool = (tool: string): tool is (typeof NODE_TOOLS)[number] =>
   NODE_TOOLS.includes(tool as (typeof NODE_TOOLS)[number]);
@@ -318,9 +319,13 @@ export const EditorCanvas = () => {
         ...current,
         nodes,
         edges,
-        updatedAt: new Date().toISOString(),
       }));
       nodeDragStartRef.current = null;
+
+      const updatedNode = nodes.find((n) => n.id === nodeId);
+      if (updatedNode) {
+        editor.syncEntity("node", updatedNode, 0);
+      }
     },
     [editor, pointerToWorld, getShiftAdjustedPointer],
   );
@@ -408,8 +413,19 @@ export const EditorCanvas = () => {
                 }
               : w,
           ),
-          updatedAt: new Date().toISOString(),
         }));
+
+        const wallToUpdate = editor.map.walls.find((w) => w.id === wallId);
+        if (wallToUpdate) {
+          const updatedWall = {
+            ...wallToUpdate,
+            points: originalPoints.map((p) => ({
+              x: p.x + delta.x,
+              y: p.y + delta.y,
+            })),
+          };
+          editor.syncEntity("wall", updatedWall, 0);
+        }
       }
       wallDragStartRef.current = null;
     },
@@ -499,8 +515,19 @@ export const EditorCanvas = () => {
                 }
               : r,
           ),
-          updatedAt: new Date().toISOString(),
         }));
+
+        const roomToUpdate = editor.map.rooms.find((r) => r.id === roomId);
+        if (roomToUpdate) {
+          const updatedRoom = {
+            ...roomToUpdate,
+            outline: originalPoints.map((p) => ({
+              x: p.x + delta.x,
+              y: p.y + delta.y,
+            })),
+          };
+          editor.syncEntity("room", updatedRoom, 0);
+        }
       }
       roomDragStartRef.current = null;
     },
