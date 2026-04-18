@@ -2,7 +2,7 @@ import { EditorCanvas } from "./components/EditorCanvas";
 import { EditorInspectorPanel } from "./components/EditorInspectorPanel";
 import { EditorToolsPanel } from "./components/EditorToolsPanel";
 import { EditorTopBar } from "./components/EditorTopBar";
-import { EditorProvider } from "./context/EditorContext";
+import { EditorProvider } from "./context/EditorProvider";
 import { EditorStatusBar } from "./components/EditorStatusBar";
 
 export const Editor = () => {

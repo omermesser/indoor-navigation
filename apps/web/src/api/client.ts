@@ -28,6 +28,7 @@ export const api = {
 
   // Nodes
   createNode: async (floorId: string, node: MapNode) => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { id, floorId: _, ...payload } = node;
     const res = await axiosInstance.post<MapNode>(
       `/api/floors/${encodeURIComponent(floorId)}/nodes`,
@@ -36,6 +37,7 @@ export const api = {
     return res.data;
   },
   updateNode: async (node: MapNode) => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { id, floorId, ...payload } = node;
     const res = await axiosInstance.put<MapNode>(
       `/api/nodes/${encodeURIComponent(id)}`,
@@ -49,6 +51,7 @@ export const api = {
 
   // Edges
   createEdge: async (floorId: string, edge: MapEdge) => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { id, distanceMeters, ...payload } = edge;
     const res = await axiosInstance.post<MapEdge>(
       `/api/floors/${encodeURIComponent(floorId)}/edges`,
@@ -57,6 +60,7 @@ export const api = {
     return res.data;
   },
   updateEdge: async (edge: MapEdge) => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { id, distanceMeters, fromNodeId, toNodeId, floorId, ...payload } =
       edge;
     const res = await axiosInstance.put<MapEdge>(
@@ -71,6 +75,7 @@ export const api = {
 
   // Walls
   createWall: async (floorId: string, wall: Wall) => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { id, ...payload } = wall;
     const res = await axiosInstance.post<Wall>(
       `/api/floors/${encodeURIComponent(floorId)}/walls`,
@@ -92,6 +97,7 @@ export const api = {
 
   // Rooms
   createRoom: async (floorId: string, room: Room) => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { id, ...payload } = room;
     const res = await axiosInstance.post<Room>(
       `/api/floors/${encodeURIComponent(floorId)}/rooms`,

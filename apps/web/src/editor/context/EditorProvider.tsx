@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useMemo,
-  useContext,
-  useState,
-  useEffect,
-  type ReactNode,
-} from "react";
+import { useMemo, useState, useEffect, type ReactNode } from "react";
 import type {
   FloorMap,
   ID,
@@ -24,61 +17,8 @@ import {
   type AddableNodeKind,
 } from "./editor-context.utils";
 import { api } from "../../api/client";
-import { useMapSync, type EntityType, type SyncStatus } from "../hooks/useMapSync";
-
-export type { EntityType, SyncStatus };
-
-export type EditorContextType = {
-  // State
-  map: FloorMap;
-  activeTool: Tool;
-  selection: Selection;
-  isInspectorOpen: boolean;
-  zoomLevel: number;
-  edgeStartNodeId: ID | null;
-  draftPoints: Point[];
-  canvasResetTrigger: number;
-  isLoading: boolean;
-  syncStatus: "idle" | "saving" | "error";
-  trackSave: <T>(promise: Promise<T>) => Promise<T>;
-
-  // Setters
-  setActiveTool: (tool: Tool) => void;
-  setSelection: (selection: Selection) => void;
-  setIsInspectorOpen: (open: boolean) => void;
-  setZoomLevel: (zoom: number) => void;
-  setEdgeStartNodeId: (id: ID | null) => void;
-  setDraftPoints: (points: Point[]) => void;
-  setMap: (updateFn: (current: FloorMap) => FloorMap) => void;
-
-  // Derived state
-  nodeLookup: Map<ID, MapNode>;
-  selectedNode: MapNode | null;
-  selectedEdge: MapEdge | null;
-  selectedWall: Wall | null;
-  selectedRoom: Room | null;
-  selectedSummary: string;
-
-  // CRUD operations
-  createNode: (position: Point, kind: AddableNodeKind) => MapNode;
-  createEdge: (fromNodeId: ID, toNodeId: ID) => MapEdge | null;
-  createWall: (points: Point[]) => Wall | null;
-  createRoom: (points: Point[]) => Room | null;
-  deleteSelection: () => void;
-  updateSelectedNode: (updater: (node: MapNode) => MapNode) => void;
-  updateSelectedEdgeWidth: (width: number) => void;
-  updateSelectedWall: (updater: (wall: Wall) => Wall) => void;
-  updateSelectedRoom: (updater: (room: Room) => Room) => void;
-  setMapName: (name: string) => void;
-  setMetersPerPixel: (value: number) => void;
-  syncEntity: (type: EntityType, entity: any, debounceMs?: number) => void;
-
-  // Utilities
-  clearDraftState: () => void;
-  triggerCanvasReset: () => void;
-};
-
-const EditorContext = createContext<EditorContextType | null>(null);
+import { useMapSync } from "../hooks/useMapSync";
+import { EditorContext, type EditorContextType } from "./EditorContext";
 
 export const EditorProvider = ({ children }: { children: ReactNode }) => {
   const [map, setMap] = useState<FloorMap>(INITIAL_FLOOR_MAP);
@@ -325,14 +265,10 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
     setSelection({ entity: "none" });
 
     // Async persistence
-    if (targetEntity === "node")
-      syncDelete(targetId, (id) => api.deleteNode(id));
-    if (targetEntity === "edge")
-      syncDelete(targetId, (id) => api.deleteEdge(id));
-    if (targetEntity === "wall")
-      syncDelete(targetId, (id) => api.deleteWall(id));
-    if (targetEntity === "room")
-      syncDelete(targetId, (id) => api.deleteRoom(id));
+    if (targetEntity === "node") syncDelete(targetId, api.deleteNode);
+    if (targetEntity === "edge") syncDelete(targetId, api.deleteEdge);
+    if (targetEntity === "wall") syncDelete(targetId, api.deleteWall);
+    if (targetEntity === "room") syncDelete(targetId, api.deleteRoom);
   };
 
   const updateSelectedNode = (updater: (node: MapNode) => MapNode) => {
@@ -492,12 +428,4 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
   return (
     <EditorContext.Provider value={value}>{children}</EditorContext.Provider>
   );
-};
-
-export const useEditorContext = (): EditorContextType => {
-  const context = useContext(EditorContext);
-  if (!context) {
-    throw new Error("useEditorContext must be used within EditorProvider");
-  }
-  return context;
 };

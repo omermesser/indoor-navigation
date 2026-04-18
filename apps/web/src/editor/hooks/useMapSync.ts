@@ -10,6 +10,8 @@ import type {
 import { api } from "../../api/client";
 import type { Selection } from "../types";
 
+type MapEntity = MapNode | MapEdge | Wall | Room;
+
 export type SyncStatus = "idle" | "saving" | "error";
 
 export type EntityType = "node" | "edge" | "wall" | "room";
@@ -29,7 +31,7 @@ export function useMapSync({ setMap, setSelectionState }: MapSyncOptions) {
       ? "saving"
       : "idle";
 
-  const pendingCreates = useRef<Map<ID, Promise<any>>>(new Map());
+  const pendingCreates = useRef<Map<ID, Promise<MapEntity>>>(new Map());
   const entityTimeouts = useRef<Map<ID, ReturnType<typeof setTimeout>>>(
     new Map(),
   );
@@ -124,7 +126,7 @@ export function useMapSync({ setMap, setSelectionState }: MapSyncOptions) {
   );
 
   const syncDelete = useCallback(
-    (id: ID, apiCall: (id: ID) => Promise<any>) => {
+    (id: ID, apiCall: (id: ID) => Promise<unknown>) => {
       // 1. Clear any pending update timers for this ID
       const existingTimeout = entityTimeouts.current.get(id);
       if (existingTimeout) {
@@ -141,9 +143,7 @@ export function useMapSync({ setMap, setSelectionState }: MapSyncOptions) {
 
         // If it was in-flight, wait for the ID to arrive and then delete it
         if (creationPromise) {
-          creationPromise
-            .then((saved) => apiCall(saved.id))
-            .catch(() => {}); // Creation failed anyway
+          creationPromise.then((saved) => apiCall(saved.id)).catch(() => {}); // Creation failed anyway
         }
         return;
       }
@@ -155,10 +155,7 @@ export function useMapSync({ setMap, setSelectionState }: MapSyncOptions) {
   );
 
   const syncCreation = useCallback(
-    (type: EntityType, tempId: ID, factory: () => Promise<any>) => {
-      // 1. Register immediately to prevent race conditions in the async factory
-      pendingCreates.current.set(tempId, Promise.resolve() as any);
-
+    (type: EntityType, tempId: ID, factory: () => Promise<MapEntity>) => {
       const promise = trackSave(factory())
         .then((saved) => {
           // If it was deleted while we were waiting, don't reconcile
@@ -173,7 +170,6 @@ export function useMapSync({ setMap, setSelectionState }: MapSyncOptions) {
           throw err;
         });
 
-      // 2. Update with the actual tracked promise
       pendingCreates.current.set(tempId, promise);
     },
     [trackSave, reconcileId],
@@ -206,10 +202,7 @@ export function useMapSync({ setMap, setSelectionState }: MapSyncOptions) {
           };
         }
 
-        // Safeguard: Now always safe because syncCreation registered us before calling this block
-        if (!pendingCreates.current.has(tempId)) {
-          return new Promise(() => {});
-        }
+
 
         return await createFn(finalEdge);
       });
@@ -236,8 +229,8 @@ export function useMapSync({ setMap, setSelectionState }: MapSyncOptions) {
         if (creationPromise) {
           try {
             const saved = await creationPromise;
-            entityToSave = { ...entity, id: saved.id } as any;
-          } catch (e) {
+            entityToSave = { ...entity, id: saved.id };
+          } catch {
             return;
           }
         }
