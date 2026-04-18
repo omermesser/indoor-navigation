@@ -1,7 +1,8 @@
-import { closeDbConnection } from "../lib/mongodb.js";
+import { closeDbConnection, connectToDatabase } from "../lib/mongodb.js";
 import { getSeedStats, seedTinyMapData } from "./seed-db.js";
 
 async function run(): Promise<void> {
+  await connectToDatabase();
   await seedTinyMapData();
   const stats = await getSeedStats();
   console.log("Tiny seed completed", stats);

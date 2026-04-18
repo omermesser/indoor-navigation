@@ -1,10 +1,4 @@
-import {
-  createContext,
-  useMemo,
-  useContext,
-  useState,
-  type ReactNode,
-} from "react";
+import { useMemo, useState, useEffect, type ReactNode } from "react";
 import type {
   FloorMap,
   ID,
@@ -22,57 +16,13 @@ import {
   getNodeSummary,
   type AddableNodeKind,
 } from "./editor-context.utils";
-
-export type EditorContextType = {
-  // State
-  map: FloorMap;
-  activeTool: Tool;
-  selection: Selection;
-  isInspectorOpen: boolean;
-  zoomLevel: number;
-  edgeStartNodeId: ID | null;
-  draftPoints: Point[];
-  canvasResetTrigger: number;
-
-  // Setters
-  setActiveTool: (tool: Tool) => void;
-  setSelection: (selection: Selection) => void;
-  setIsInspectorOpen: (open: boolean) => void;
-  setZoomLevel: (zoom: number) => void;
-  setEdgeStartNodeId: (id: ID | null) => void;
-  setDraftPoints: (points: Point[]) => void;
-  setMap: (updateFn: (current: FloorMap) => FloorMap) => void;
-
-  // Derived state
-  nodeLookup: Map<ID, MapNode>;
-  selectedNode: MapNode | null;
-  selectedEdge: MapEdge | null;
-  selectedWall: Wall | null;
-  selectedRoom: Room | null;
-  selectedSummary: string;
-
-  // CRUD operations
-  createNode: (position: Point, kind: AddableNodeKind) => MapNode;
-  createEdge: (fromNodeId: ID, toNodeId: ID) => MapEdge | null;
-  createWall: (points: Point[]) => Wall | null;
-  createRoom: (points: Point[]) => Room | null;
-  deleteSelection: () => void;
-  updateSelectedNode: (updater: (node: MapNode) => MapNode) => void;
-  updateSelectedEdgeWidth: (width: number) => void;
-  updateSelectedWall: (updater: (wall: Wall) => Wall) => void;
-  updateSelectedRoom: (updater: (room: Room) => Room) => void;
-  setMapName: (name: string) => void;
-  setMetersPerPixel: (value: number) => void;
-
-  // Utilities
-  clearDraftState: () => void;
-  triggerCanvasReset: () => void;
-};
-
-const EditorContext = createContext<EditorContextType | null>(null);
+import { api } from "../../api/client";
+import { useMapSync } from "../hooks/useMapSync";
+import { EditorContext, type EditorContextType } from "./EditorContext";
 
 export const EditorProvider = ({ children }: { children: ReactNode }) => {
   const [map, setMap] = useState<FloorMap>(INITIAL_FLOOR_MAP);
+  const [isLoading, setIsLoading] = useState(true);
 
   const [activeTool, setActiveToolState] = useState<Tool>("select");
   const [selection, setSelectionState] = useState<Selection>({
@@ -83,6 +33,33 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
   const [edgeStartNodeId, setEdgeStartNodeId] = useState<ID | null>(null);
   const [draftPoints, setDraftPoints] = useState<Point[]>([]);
   const [canvasResetTrigger, setCanvasResetTrigger] = useState(0);
+
+  const {
+    syncStatus,
+    trackSave,
+    syncCreation,
+    syncEdge,
+    syncEntity,
+    syncDelete,
+  } = useMapSync({
+    setMap,
+    setSelectionState,
+  });
+
+  // Load initial map
+  useEffect(() => {
+    async function loadMap() {
+      try {
+        const floorMap = await api.fetchFloorMap("661f00000000000000000002");
+        setMap(floorMap);
+      } catch (error) {
+        console.error("Failed to load map:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadMap();
+  }, []);
 
   // Derived state
   const nodeLookup = useMemo(() => {
@@ -134,12 +111,15 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
   // CRUD operations
   const createNode = (position: Point, kind: AddableNodeKind) => {
     const node = createNodeByKind(map.floorId, position, kind);
+    const tempId = node.id;
 
     setMap((current) => ({
       ...current,
       nodes: [...current.nodes, node],
-      updatedAt: new Date().toISOString(),
     }));
+
+    // Async persistence
+    syncCreation("node", tempId, () => api.createNode(map.floorId, node));
 
     return node;
   };
@@ -172,12 +152,17 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       distanceMeters,
       geometry: { strokeWidth: 3 },
     };
+    const tempId = edge.id;
 
     setMap((current) => ({
       ...current,
       edges: [...current.edges, edge],
-      updatedAt: new Date().toISOString(),
     }));
+
+    // Async persistence
+    syncEdge(tempId, edge, (finalEdge) =>
+      api.createEdge(map.floorId, finalEdge),
+    );
 
     return edge;
   };
@@ -193,12 +178,15 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       points,
       isBlocking: true,
     };
+    const tempId = wall.id;
 
     setMap((current) => ({
       ...current,
       walls: [...current.walls, wall],
-      updatedAt: new Date().toISOString(),
     }));
+
+    // Async persistence
+    syncCreation("wall", tempId, () => api.createWall(map.floorId, wall));
 
     return wall;
   };
@@ -219,12 +207,15 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       entryNodeIds: [],
       outline: points,
     };
+    const tempId = room.id;
 
     setMap((current) => ({
       ...current,
       rooms: [...current.rooms, room],
-      updatedAt: new Date().toISOString(),
     }));
+
+    // Async persistence
+    syncCreation("room", tempId, () => api.createRoom(map.floorId, room));
 
     return room;
   };
@@ -233,6 +224,9 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
     if (selection.entity === "none") {
       return;
     }
+
+    const targetId = selection.id;
+    const targetEntity = selection.entity;
 
     setMap((current) => {
       if (selection.entity === "node") {
@@ -245,7 +239,6 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
               edge.fromNodeId !== selection.id &&
               edge.toNodeId !== selection.id,
           ),
-          updatedAt: new Date().toISOString(),
         };
       }
 
@@ -253,7 +246,6 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
         return {
           ...current,
           edges: current.edges.filter((edge) => edge.id !== selection.id),
-          updatedAt: new Date().toISOString(),
         };
       }
 
@@ -261,18 +253,22 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
         return {
           ...current,
           walls: current.walls.filter((wall) => wall.id !== selection.id),
-          updatedAt: new Date().toISOString(),
         };
       }
 
       return {
         ...current,
         rooms: current.rooms.filter((room) => room.id !== selection.id),
-        updatedAt: new Date().toISOString(),
       };
     });
 
     setSelection({ entity: "none" });
+
+    // Async persistence
+    if (targetEntity === "node") syncDelete(targetId, api.deleteNode);
+    if (targetEntity === "edge") syncDelete(targetId, api.deleteEdge);
+    if (targetEntity === "wall") syncDelete(targetId, api.deleteWall);
+    if (targetEntity === "room") syncDelete(targetId, api.deleteRoom);
   };
 
   const updateSelectedNode = (updater: (node: MapNode) => MapNode) => {
@@ -280,13 +276,17 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
 
+    const updatedNode = updater(selectedNode);
+
     setMap((current) => ({
       ...current,
       nodes: current.nodes.map((node) =>
-        node.id === selectedNode.id ? updater(node) : node,
+        node.id === selectedNode.id ? updatedNode : node,
       ),
-      updatedAt: new Date().toISOString(),
     }));
+
+    // Async persistence
+    syncEntity("node", updatedNode);
   };
 
   const updateSelectedEdgeWidth = (width: number) => {
@@ -294,23 +294,25 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
 
+    const updatedEdge = {
+      ...selectedEdge,
+      geometry: {
+        ...selectedEdge.geometry,
+        strokeWidth: Number.isFinite(width)
+          ? Math.max(1, Math.round(width))
+          : (selectedEdge.geometry?.strokeWidth ?? 3),
+      },
+    };
+
     setMap((current) => ({
       ...current,
       edges: current.edges.map((edge) =>
-        edge.id === selectedEdge.id
-          ? {
-              ...edge,
-              geometry: {
-                ...edge.geometry,
-                strokeWidth: Number.isFinite(width)
-                  ? Math.max(1, Math.round(width))
-                  : (edge.geometry?.strokeWidth ?? 3),
-              },
-            }
-          : edge,
+        edge.id === selectedEdge.id ? updatedEdge : edge,
       ),
-      updatedAt: new Date().toISOString(),
     }));
+
+    // Async persistence
+    syncEntity("edge", updatedEdge);
   };
 
   const updateSelectedWall = (updater: (wall: Wall) => Wall) => {
@@ -318,13 +320,17 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
 
+    const updatedWall = updater(selectedWall);
+
     setMap((current) => ({
       ...current,
       walls: current.walls.map((wall) =>
-        wall.id === selectedWall.id ? updater(wall) : wall,
+        wall.id === selectedWall.id ? updatedWall : wall,
       ),
-      updatedAt: new Date().toISOString(),
     }));
+
+    // Async persistence
+    syncEntity("wall", updatedWall);
   };
 
   const updateSelectedRoom = (updater: (room: Room) => Room) => {
@@ -332,20 +338,23 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
 
+    const updatedRoom = updater(selectedRoom);
+
     setMap((current) => ({
       ...current,
       rooms: current.rooms.map((room) =>
-        room.id === selectedRoom.id ? updater(room) : room,
+        room.id === selectedRoom.id ? updatedRoom : room,
       ),
-      updatedAt: new Date().toISOString(),
     }));
+
+    // Async persistence
+    syncEntity("room", updatedRoom);
   };
 
   const setMapName = (name: string) => {
     setMap((current) => ({
       ...current,
       name,
-      updatedAt: new Date().toISOString(),
     }));
   };
 
@@ -354,7 +363,6 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       ...current,
       metersPerPixel:
         Number.isFinite(value) && value > 0 ? value : current.metersPerPixel,
-      updatedAt: new Date().toISOString(),
     }));
   };
 
@@ -377,6 +385,9 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
     edgeStartNodeId,
     draftPoints,
     canvasResetTrigger,
+    isLoading,
+    syncStatus,
+    trackSave,
 
     // Setters
     setActiveTool,
@@ -407,6 +418,7 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
     updateSelectedRoom,
     setMapName,
     setMetersPerPixel,
+    syncEntity,
 
     // Utilities
     clearDraftState,
@@ -416,12 +428,4 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
   return (
     <EditorContext.Provider value={value}>{children}</EditorContext.Provider>
   );
-};
-
-export const useEditorContext = (): EditorContextType => {
-  const context = useContext(EditorContext);
-  if (!context) {
-    throw new Error("useEditorContext must be used within EditorProvider");
-  }
-  return context;
 };

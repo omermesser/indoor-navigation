@@ -1,16 +1,15 @@
 import type {
   ApiErrorPayload,
   BuildingsResponse,
-  FloorAnchorsResponse,
   FloorMap,
-  FloorMapBaseResponse,
-  FloorPoisResponse,
   FloorsResponse,
 } from "@indoor/map-types";
 import { Platform } from "react-native";
 
 const defaultBaseUrl =
-  Platform.OS === "android" ? "http://10.0.2.2:3001" : "http://localhost:3001";
+  Platform.OS === "android"
+    ? "http://192.168.1.3:3001"
+    : "http://localhost:3001";
 
 const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? defaultBaseUrl;
 
@@ -49,30 +48,6 @@ export async function fetchBuildings(): Promise<BuildingsResponse> {
 export async function fetchFloors(buildingId: string): Promise<FloorsResponse> {
   return request<FloorsResponse>(
     `/api/buildings/${encodeURIComponent(buildingId)}/floors`,
-  );
-}
-
-export async function fetchFloorMapBase(
-  floorId: string,
-): Promise<FloorMapBaseResponse> {
-  return request<FloorMapBaseResponse>(
-    `/api/floors/${encodeURIComponent(floorId)}/map-base`,
-  );
-}
-
-export async function fetchFloorPois(
-  floorId: string,
-): Promise<FloorPoisResponse> {
-  return request<FloorPoisResponse>(
-    `/api/floors/${encodeURIComponent(floorId)}/pois`,
-  );
-}
-
-export async function fetchFloorAnchors(
-  floorId: string,
-): Promise<FloorAnchorsResponse> {
-  return request<FloorAnchorsResponse>(
-    `/api/floors/${encodeURIComponent(floorId)}/anchors`,
   );
 }
 

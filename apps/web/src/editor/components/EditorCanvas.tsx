@@ -51,7 +51,7 @@ export const EditorCanvas = () => {
 
   // Handle canvas reset trigger
   useEffect(() => {
-    setScale(1);
+    setScale(1); // eslint-disable-line react-hooks/set-state-in-effect
     setPosition({ x: 0, y: 0 });
   }, [editor.canvasResetTrigger]);
 
@@ -318,9 +318,13 @@ export const EditorCanvas = () => {
         ...current,
         nodes,
         edges,
-        updatedAt: new Date().toISOString(),
       }));
       nodeDragStartRef.current = null;
+
+      const updatedNode = nodes.find((n) => n.id === nodeId);
+      if (updatedNode) {
+        editor.syncEntity("node", updatedNode, 0);
+      }
     },
     [editor, pointerToWorld, getShiftAdjustedPointer],
   );
@@ -408,8 +412,19 @@ export const EditorCanvas = () => {
                 }
               : w,
           ),
-          updatedAt: new Date().toISOString(),
         }));
+
+        const wallToUpdate = editor.map.walls.find((w) => w.id === wallId);
+        if (wallToUpdate) {
+          const updatedWall = {
+            ...wallToUpdate,
+            points: originalPoints.map((p) => ({
+              x: p.x + delta.x,
+              y: p.y + delta.y,
+            })),
+          };
+          editor.syncEntity("wall", updatedWall, 0);
+        }
       }
       wallDragStartRef.current = null;
     },
@@ -499,8 +514,19 @@ export const EditorCanvas = () => {
                 }
               : r,
           ),
-          updatedAt: new Date().toISOString(),
         }));
+
+        const roomToUpdate = editor.map.rooms.find((r) => r.id === roomId);
+        if (roomToUpdate) {
+          const updatedRoom = {
+            ...roomToUpdate,
+            outline: originalPoints.map((p) => ({
+              x: p.x + delta.x,
+              y: p.y + delta.y,
+            })),
+          };
+          editor.syncEntity("room", updatedRoom, 0);
+        }
       }
       roomDragStartRef.current = null;
     },

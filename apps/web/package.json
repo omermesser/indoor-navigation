@@ -14,6 +14,7 @@
     "@indoor/algorithms": "*",
     "@indoor/map-types": "*",
     "@tailwindcss/vite": "^4.2.2",
+    "axios": "^1.15.0",
     "clsx": "^2.1.1",
     "konva": "^10.2.3",
     "react": "^19.2.4",

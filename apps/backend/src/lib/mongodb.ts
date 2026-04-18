@@ -1,21 +1,23 @@
-import { MongoClient, type Db } from "mongodb";
-
+import mongoose from "mongoose";
 import { config } from "../config.js";
 
-let client: MongoClient | null = null;
-
-export async function getDb(): Promise<Db> {
-  if (!client) {
-    client = new MongoClient(config.mongoUri);
-    await client.connect();
+export async function connectToDatabase(): Promise<void> {
+  if (mongoose.connection.readyState === 1) {
+    return;
   }
 
-  return client.db(config.mongoDbName);
+  await mongoose.connect(config.mongoUri, {
+    dbName: config.mongoDbName,
+  });
+}
+
+export async function getDb(): Promise<any> {
+  await connectToDatabase();
+  return mongoose.connection.db;
 }
 
 export async function closeDbConnection(): Promise<void> {
-  if (client) {
-    await client.close();
-    client = null;
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.disconnect();
   }
 }
