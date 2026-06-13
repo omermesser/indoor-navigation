@@ -1,9 +1,8 @@
 import type {
   Building,
   Floor,
-  MapEdge,
-  NodeBase,
   PoiNodeData,
+  PortalNodeData,
   Room,
   Wall,
 } from "@indoor/map-types";
@@ -12,13 +11,15 @@ type SeedPoi = PoiNodeData & { floorId: string };
 
 export const SEEDED_BUILDING_ID = "661f00000000000000000001";
 export const SEEDED_FLOOR_ID = "661f00000000000000000002";
+export const SEEDED_FLOOR2_ID = "661f00000000000000000020";
+export const SEEDED_FLOOR3_ID = "661f00000000000000000030";
 
 export const seededBuildings: Building[] = [
   {
     id: SEEDED_BUILDING_ID,
-    name: "HQ Building",
-    code: "HQ",
-    address: "1 Navigation St",
+    name: "Central Hospital",
+    code: "CH",
+    address: "1 Medical Center Dr",
   },
 ];
 
@@ -27,18 +28,35 @@ export const seededFloors: Floor[] = [
     id: SEEDED_FLOOR_ID,
     buildingId: SEEDED_BUILDING_ID,
     level: 1,
-    name: "First Floor",
+    name: "Floor 1",
+    metersPerPixel: 0.02857,
+    schemaVersion: "v1",
+  },
+  {
+    id: SEEDED_FLOOR2_ID,
+    buildingId: SEEDED_BUILDING_ID,
+    level: 2,
+    name: "Floor 2",
+    metersPerPixel: 0.02857,
+    schemaVersion: "v1",
+  },
+  {
+    id: SEEDED_FLOOR3_ID,
+    buildingId: SEEDED_BUILDING_ID,
+    level: 3,
+    name: "Floor 3",
     metersPerPixel: 0.02857,
     schemaVersion: "v1",
   },
 ];
 
 export const seededNodes: any[] = [
+  // ── Floor 1: Emergency & Admissions ──────────────────────────────────────
   {
     id: "661f00000000000000000003",
     floorId: SEEDED_FLOOR_ID,
     position: { x: 380, y: 250 },
-    kind: "poi",
+    kind: "point",
   },
   {
     id: "661f00000000000000000004",
@@ -112,9 +130,117 @@ export const seededNodes: any[] = [
     position: { x: 630, y: 350 },
     kind: "point",
   },
+  // Floor 1 portals
+  {
+    id: "661f00000000000000000016",
+    floorId: SEEDED_FLOOR_ID,
+    position: { x: 740, y: 250 },
+    kind: "portal",
+  },
+  {
+    id: "661f00000000000000000017",
+    floorId: SEEDED_FLOOR_ID,
+    position: { x: 60, y: 250 },
+    kind: "portal",
+  },
+
+  // ── Floor 2: Diagnostics ─────────────────────────────────────────────────
+  {
+    id: "661f00000000000000000021",
+    floorId: SEEDED_FLOOR2_ID,
+    position: { x: 80, y: 130 },
+    kind: "poi",
+  },
+  {
+    id: "661f00000000000000000022",
+    floorId: SEEDED_FLOOR2_ID,
+    position: { x: 330, y: 130 },
+    kind: "poi",
+  },
+  {
+    id: "661f00000000000000000023",
+    floorId: SEEDED_FLOOR2_ID,
+    position: { x: 570, y: 130 },
+    kind: "poi",
+  },
+  {
+    id: "661f00000000000000000024",
+    floorId: SEEDED_FLOOR2_ID,
+    position: { x: 200, y: 210 },
+    kind: "point",
+  },
+  {
+    id: "661f00000000000000000025",
+    floorId: SEEDED_FLOOR2_ID,
+    position: { x: 400, y: 210 },
+    kind: "point",
+  },
+  {
+    id: "661f00000000000000000026",
+    floorId: SEEDED_FLOOR2_ID,
+    position: { x: 630, y: 210 },
+    kind: "point",
+  },
+  {
+    id: "661f00000000000000000027",
+    floorId: SEEDED_FLOOR2_ID,
+    position: { x: 740, y: 210 },
+    kind: "portal",
+  },
+  {
+    id: "661f00000000000000000028",
+    floorId: SEEDED_FLOOR2_ID,
+    position: { x: 60, y: 210 },
+    kind: "portal",
+  },
+
+  // ── Floor 3: Treatment & Surgery ─────────────────────────────────────────
+  {
+    id: "661f00000000000000000031",
+    floorId: SEEDED_FLOOR3_ID,
+    position: { x: 160, y: 100 },
+    kind: "poi",
+  },
+  {
+    id: "661f00000000000000000032",
+    floorId: SEEDED_FLOOR3_ID,
+    position: { x: 530, y: 100 },
+    kind: "poi",
+  },
+  {
+    id: "661f00000000000000000033",
+    floorId: SEEDED_FLOOR3_ID,
+    position: { x: 200, y: 170 },
+    kind: "point",
+  },
+  {
+    id: "661f00000000000000000034",
+    floorId: SEEDED_FLOOR3_ID,
+    position: { x: 450, y: 170 },
+    kind: "point",
+  },
+  {
+    id: "661f00000000000000000035",
+    floorId: SEEDED_FLOOR3_ID,
+    position: { x: 660, y: 170 },
+    kind: "point",
+  },
+  {
+    id: "661f00000000000000000036",
+    floorId: SEEDED_FLOOR3_ID,
+    position: { x: 740, y: 170 },
+    kind: "portal",
+  },
+  {
+    id: "661f00000000000000000037",
+    floorId: SEEDED_FLOOR3_ID,
+    position: { x: 60, y: 170 },
+    kind: "portal",
+  },
 ];
 
 export const seededEdges: any[] = [
+  // Floor 1
   {
     id: "661f00000000000000000101",
     kind: "walk",
@@ -131,24 +257,102 @@ export const seededEdges: any[] = [
     toNodeId: "661f00000000000000000006",
     distanceMeters: 7.7,
   },
+  // Floor 1 portal connections
   {
-    id: "661f00000000000000000103",
+    id: "661f00000000000000000131",
     kind: "walk",
     floorId: SEEDED_FLOOR_ID,
-    fromNodeId: "661f00000000000000000003",
-    toNodeId: "661f00000000000000000005",
-    distanceMeters: 0.5,
+    fromNodeId: "661f00000000000000000017", // elevator
+    toNodeId: "661f00000000000000000004",   // hallway near Room 101
+    distanceMeters: 2.6,
+  },
+  {
+    id: "661f00000000000000000132",
+    kind: "walk",
+    floorId: SEEDED_FLOOR_ID,
+    fromNodeId: "661f00000000000000000016", // stairs
+    toNodeId: "661f00000000000000000006",   // hallway near Waiting Area
+    distanceMeters: 2.6,
+  },
+  // Floor 2
+  {
+    id: "661f00000000000000000111",
+    kind: "walk",
+    floorId: SEEDED_FLOOR2_ID,
+    fromNodeId: "661f00000000000000000024",
+    toNodeId: "661f00000000000000000025",
+    distanceMeters: 6.0,
+  },
+  {
+    id: "661f00000000000000000112",
+    kind: "walk",
+    floorId: SEEDED_FLOOR2_ID,
+    fromNodeId: "661f00000000000000000025",
+    toNodeId: "661f00000000000000000026",
+    distanceMeters: 6.5,
+  },
+  // Floor 2 portal connections
+  {
+    id: "661f00000000000000000133",
+    kind: "walk",
+    floorId: SEEDED_FLOOR2_ID,
+    fromNodeId: "661f00000000000000000028", // elevator
+    toNodeId: "661f00000000000000000024",   // hallway left
+    distanceMeters: 4.0,
+  },
+  {
+    id: "661f00000000000000000134",
+    kind: "walk",
+    floorId: SEEDED_FLOOR2_ID,
+    fromNodeId: "661f00000000000000000027", // stairs
+    toNodeId: "661f00000000000000000026",   // hallway right
+    distanceMeters: 3.1,
+  },
+  // Floor 3
+  {
+    id: "661f00000000000000000121",
+    kind: "walk",
+    floorId: SEEDED_FLOOR3_ID,
+    fromNodeId: "661f00000000000000000033",
+    toNodeId: "661f00000000000000000034",
+    distanceMeters: 7.5,
+  },
+  {
+    id: "661f00000000000000000122",
+    kind: "walk",
+    floorId: SEEDED_FLOOR3_ID,
+    fromNodeId: "661f00000000000000000034",
+    toNodeId: "661f00000000000000000035",
+    distanceMeters: 6.0,
+  },
+  // Floor 3 portal connections
+  {
+    id: "661f00000000000000000135",
+    kind: "walk",
+    floorId: SEEDED_FLOOR3_ID,
+    fromNodeId: "661f00000000000000000037", // elevator
+    toNodeId: "661f00000000000000000033",   // hallway left
+    distanceMeters: 4.0,
+  },
+  {
+    id: "661f00000000000000000136",
+    kind: "walk",
+    floorId: SEEDED_FLOOR3_ID,
+    fromNodeId: "661f00000000000000000036", // stairs
+    toNodeId: "661f00000000000000000035",   // hallway right
+    distanceMeters: 2.6,
   },
 ];
 
 export const seededPois: any[] = [
+  // Floor 1
   {
     id: "661f00000000000000000201",
     floorId: SEEDED_FLOOR_ID,
-    nodeId: "661f00000000000000000003",
-    label: "From Elevator",
-    category: "service",
-    keywords: ["elevator", "entry", "arrival"],
+    nodeId: "661f00000000000000000007",
+    label: "Emergency Entry",
+    category: "emergency",
+    keywords: ["emergency", "entry", "urgent"],
   },
   {
     id: "661f00000000000000000202",
@@ -158,13 +362,68 @@ export const seededPois: any[] = [
     category: "service",
     keywords: ["help", "front desk"],
   },
+  // Floor 2
+  {
+    id: "661f00000000000000000211",
+    floorId: SEEDED_FLOOR2_ID,
+    nodeId: "661f00000000000000000021",
+    label: "Radiology",
+    category: "diagnostics",
+    keywords: ["x-ray", "scan", "imaging"],
+  },
+  {
+    id: "661f00000000000000000212",
+    floorId: SEEDED_FLOOR2_ID,
+    nodeId: "661f00000000000000000022",
+    label: "Laboratory",
+    category: "diagnostics",
+    keywords: ["lab", "blood test", "samples"],
+  },
+  {
+    id: "661f00000000000000000213",
+    floorId: SEEDED_FLOOR2_ID,
+    nodeId: "661f00000000000000000023",
+    label: "ICU",
+    category: "critical",
+    keywords: ["intensive care", "critical"],
+  },
+  // Floor 3
+  {
+    id: "661f00000000000000000221",
+    floorId: SEEDED_FLOOR3_ID,
+    nodeId: "661f00000000000000000031",
+    label: "Operating Theater",
+    category: "surgery",
+    keywords: ["surgery", "operation", "OR"],
+  },
+  {
+    id: "661f00000000000000000222",
+    floorId: SEEDED_FLOOR3_ID,
+    nodeId: "661f00000000000000000032",
+    label: "Pharmacy",
+    category: "service",
+    keywords: ["medicine", "drugs", "prescription"],
+  },
+];
+
+export const seededPortals: PortalNodeData[] = [
+  // Floor 1
+  { id: "661f00000000000000000601", nodeId: "661f00000000000000000016", portalKind: "stairs" },
+  { id: "661f00000000000000000602", nodeId: "661f00000000000000000017", portalKind: "elevator" },
+  // Floor 2
+  { id: "661f00000000000000000603", nodeId: "661f00000000000000000027", portalKind: "stairs" },
+  { id: "661f00000000000000000604", nodeId: "661f00000000000000000028", portalKind: "elevator" },
+  // Floor 3
+  { id: "661f00000000000000000605", nodeId: "661f00000000000000000036", portalKind: "stairs" },
+  { id: "661f00000000000000000606", nodeId: "661f00000000000000000037", portalKind: "elevator" },
 ];
 
 export const seededRooms: any[] = [
+  // Floor 1: Emergency & Admissions
   {
     id: "661f00000000000000000301",
     floorId: SEEDED_FLOOR_ID,
-    name: "Room 101",
+    name: "Emergency Ward",
     sizeM2: 24,
     entryNodeIds: ["661f00000000000000000007"],
     outline: [
@@ -177,7 +436,7 @@ export const seededRooms: any[] = [
   {
     id: "661f00000000000000000302",
     floorId: SEEDED_FLOOR_ID,
-    name: "Room 102",
+    name: "Triage",
     sizeM2: 24,
     entryNodeIds: ["661f00000000000000000008"],
     outline: [
@@ -190,7 +449,7 @@ export const seededRooms: any[] = [
   {
     id: "661f00000000000000000303",
     floorId: SEEDED_FLOOR_ID,
-    name: "Room 103",
+    name: "Reception",
     sizeM2: 24,
     entryNodeIds: ["661f00000000000000000009"],
     outline: [
@@ -203,7 +462,7 @@ export const seededRooms: any[] = [
   {
     id: "661f00000000000000000304",
     floorId: SEEDED_FLOOR_ID,
-    name: "Room 104",
+    name: "Admissions",
     sizeM2: 24,
     entryNodeIds: ["661f00000000000000000010"],
     outline: [
@@ -216,7 +475,7 @@ export const seededRooms: any[] = [
   {
     id: "661f00000000000000000305",
     floorId: SEEDED_FLOOR_ID,
-    name: "Room 105",
+    name: "Waiting Area",
     sizeM2: 24,
     entryNodeIds: ["661f00000000000000000011"],
     outline: [
@@ -226,15 +485,105 @@ export const seededRooms: any[] = [
       { x: 540, y: 210 },
     ],
   },
+
+  // Floor 2: Diagnostics
+  {
+    id: "661f00000000000000000311",
+    floorId: SEEDED_FLOOR2_ID,
+    name: "Radiology",
+    sizeM2: 42,
+    entryNodeIds: ["661f00000000000000000021"],
+    outline: [
+      { x: 60, y: 60 },
+      { x: 270, y: 60 },
+      { x: 270, y: 200 },
+      { x: 60, y: 200 },
+    ],
+  },
+  {
+    id: "661f00000000000000000312",
+    floorId: SEEDED_FLOOR2_ID,
+    name: "Laboratory",
+    sizeM2: 42,
+    entryNodeIds: ["661f00000000000000000022"],
+    outline: [
+      { x: 270, y: 60 },
+      { x: 480, y: 60 },
+      { x: 480, y: 200 },
+      { x: 270, y: 200 },
+    ],
+  },
+  {
+    id: "661f00000000000000000313",
+    floorId: SEEDED_FLOOR2_ID,
+    name: "ICU",
+    sizeM2: 42,
+    entryNodeIds: ["661f00000000000000000023"],
+    outline: [
+      { x: 480, y: 60 },
+      { x: 720, y: 60 },
+      { x: 720, y: 200 },
+      { x: 480, y: 200 },
+    ],
+  },
+
+  // Floor 3: Treatment & Surgery
+  {
+    id: "661f00000000000000000321",
+    floorId: SEEDED_FLOOR3_ID,
+    name: "Operating Theater",
+    sizeM2: 56,
+    entryNodeIds: ["661f00000000000000000031"],
+    outline: [
+      { x: 60, y: 50 },
+      { x: 340, y: 50 },
+      { x: 340, y: 160 },
+      { x: 60, y: 160 },
+    ],
+  },
+  {
+    id: "661f00000000000000000322",
+    floorId: SEEDED_FLOOR3_ID,
+    name: "Pharmacy",
+    sizeM2: 56,
+    entryNodeIds: ["661f00000000000000000032"],
+    outline: [
+      { x: 340, y: 50 },
+      { x: 720, y: 50 },
+      { x: 720, y: 160 },
+      { x: 340, y: 160 },
+    ],
+  },
 ];
 
 export const seededWalls: any[] = [
+  // Floor 1
   {
     id: "661f00000000000000000401",
     floorId: SEEDED_FLOOR_ID,
     points: [
       { x: 60, y: 70 },
       { x: 740, y: 70 },
+    ],
+    isBlocking: true,
+  },
+  // Floor 2
+  {
+    id: "661f00000000000000000411",
+    floorId: SEEDED_FLOOR2_ID,
+    points: [
+      { x: 60, y: 60 },
+      { x: 720, y: 60 },
+    ],
+    isBlocking: true,
+  },
+  // Floor 3
+  {
+    id: "661f00000000000000000421",
+    floorId: SEEDED_FLOOR3_ID,
+    points: [
+      { x: 60, y: 50 },
+      { x: 720, y: 50 },
     ],
     isBlocking: true,
   },

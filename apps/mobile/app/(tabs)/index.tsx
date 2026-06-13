@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -54,10 +55,11 @@ const DUMMY_ROUTE: NavigationRoute = {
 export default function HomeScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { status, errorMessage, floorMap, reload } = useMapBootstrap();
+  const { status, errorMessage, floorMap, floors, floor, reload, selectFloor } = useMapBootstrap();
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [showRoute, setShowRoute] = useState(true);
+  const [floorPickerVisible, setFloorPickerVisible] = useState(false);
   const mapVerticalScrollRef = useRef<ScrollView>(null);
   const mapHorizontalScrollRef = useRef<ScrollView>(null);
   const mapViewportRef = useRef<View>(null);
@@ -360,6 +362,14 @@ export default function HomeScreen() {
           </View>
 
           <Pressable
+            style={styles.floorIndicator}
+            onPress={() => setFloorPickerVisible(true)}
+          >
+            <Text style={styles.floorIndicatorText}>{floor?.name ?? "—"}</Text>
+            <Text style={styles.floorIndicatorChevron}>▾</Text>
+          </Pressable>
+
+          <Pressable
             disabled={!canResetRotation}
             hitSlop={8}
             style={[
@@ -487,6 +497,44 @@ export default function HomeScreen() {
           </View>
         </GestureDetector>
       </View>
+
+      <Modal
+        visible={floorPickerVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFloorPickerVisible(false)}
+      >
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => setFloorPickerVisible(false)}
+        >
+          <View style={styles.floorPickerSheet}>
+            <Text style={styles.floorPickerTitle}>Select Floor</Text>
+            {floors.map((f) => (
+              <Pressable
+                key={f.id}
+                style={[
+                  styles.floorPickerItem,
+                  f.id === floor?.id && styles.floorPickerItemActive,
+                ]}
+                onPress={() => {
+                  selectFloor(f);
+                  setFloorPickerVisible(false);
+                }}
+              >
+                <Text
+                  style={[
+                    styles.floorPickerItemText,
+                    f.id === floor?.id && styles.floorPickerItemTextActive,
+                  ]}
+                >
+                  {f.name}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -620,5 +668,56 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     resizeMode: "contain",
+  },
+  floorIndicator: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#174c8f",
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  floorIndicatorText: {
+    color: "#ffffff",
+    fontWeight: "700",
+  },
+  floorIndicatorChevron: {
+    color: "#ffffff",
+    fontSize: 10,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  floorPickerSheet: {
+    backgroundColor: "#ffffff",
+    borderRadius: 16,
+    padding: 16,
+    minWidth: 220,
+    gap: 4,
+  },
+  floorPickerTitle: {
+    fontWeight: "700",
+    fontSize: 16,
+    color: "#15273d",
+    marginBottom: 8,
+  },
+  floorPickerItem: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 10,
+  },
+  floorPickerItemActive: {
+    backgroundColor: "#e8f0fb",
+  },
+  floorPickerItemText: {
+    color: "#15273d",
+    fontWeight: "600",
+  },
+  floorPickerItemTextActive: {
+    color: "#174c8f",
   },
 });
