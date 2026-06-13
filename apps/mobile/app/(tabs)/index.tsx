@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import SkiaMapCanvas from "@/src/components/map/skia-map-canvas";
 import { useMapBootstrap } from "@/src/hooks/use-map-bootstrap";
+import type { NavigationRoute } from "@indoor/map-types";
 
 const MIN_ZOOM = 0.7;
 const MAX_ZOOM = 2.5;
@@ -40,12 +41,23 @@ function getRotatedBounds(
   };
 }
 
+const DUMMY_ROUTE: NavigationRoute = {
+  nodeIds: [
+    "661f00000000000000000007", // Room 101 entry
+    "661f00000000000000000004", // hallway near Room 101
+    "661f00000000000000000005", // hallway middle
+    "661f00000000000000000006", // hallway near Room 105
+    "661f00000000000000000011", // Room 105 entry
+  ],
+};
+
 export default function HomeScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { status, errorMessage, floorMap, reload } = useMapBootstrap();
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
+  const [showRoute, setShowRoute] = useState(true);
   const mapVerticalScrollRef = useRef<ScrollView>(null);
   const mapHorizontalScrollRef = useRef<ScrollView>(null);
   const mapViewportRef = useRef<View>(null);
@@ -331,6 +343,20 @@ export default function HomeScreen() {
             >
               <Text style={styles.zoomResetButtonText}>Reset</Text>
             </Pressable>
+
+            <Pressable
+              style={[
+                styles.zoomResetButton,
+                {
+                  backgroundColor: showRoute
+                    ? ACTIVE_ZOOM_BUTTON_COLOR
+                    : DISABLED_ZOOM_BUTTON_COLOR,
+                },
+              ]}
+              onPress={() => setShowRoute((prev) => !prev)}
+            >
+              <Text style={styles.zoomResetButtonText}>{showRoute ? "Hide Route" : "Show Route"}</Text>
+            </Pressable>
           </View>
 
           <Pressable
@@ -453,6 +479,7 @@ export default function HomeScreen() {
                     floorMap={floorMap}
                     zoom={zoom}
                     rotation={rotation}
+                    route={showRoute ? DUMMY_ROUTE : null}
                   />
                 </View>
               </ScrollView>

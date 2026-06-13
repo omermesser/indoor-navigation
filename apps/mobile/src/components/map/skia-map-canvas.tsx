@@ -1,5 +1,5 @@
-import type { FloorMap } from "@indoor/map-types";
-import { Canvas, Line, Rect } from "@shopify/react-native-skia";
+import type { FloorMap, NavigationRoute } from "@indoor/map-types";
+import { Canvas, Circle, Line, Path, Rect } from "@shopify/react-native-skia";
 import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -13,6 +13,7 @@ interface SkiaMapCanvasProps {
   floorMap: FloorMap | null;
   zoom?: number;
   rotation?: number;
+  route?: NavigationRoute | null;
 }
 
 type Position = { x: number; y: number };
@@ -149,8 +150,9 @@ export default function SkiaMapCanvas({
   floorMap,
   zoom = 1,
   rotation = 0,
+  route = null,
 }: SkiaMapCanvasProps) {
-  const { transform, roomLabels, floorBoundary, hasContent, nodeLookup } =
+  const { transform, roomLabels, floorBoundary, hasContent, nodeLookup, routePositions, routePathString } =
     useMemo(() => {
       const nodes = floorMap?.nodes ?? [];
       const roomPoints = (floorMap?.rooms ?? []).flatMap(
@@ -170,6 +172,8 @@ export default function SkiaMapCanvas({
           floorBoundary: [] as FloorBoundary,
           hasContent: false,
           nodeLookup: new Map<string, Position>(),
+          routePositions: [] as Position[],
+          routePathString: null as string | null,
         };
       }
 
@@ -322,12 +326,25 @@ export default function SkiaMapCanvas({
         ]),
       );
 
+      const routePositions = (route?.nodeIds ?? [])
+        .map((id) => nodeLookup.get(id))
+        .filter((pos): pos is Position => pos !== undefined);
+
+      const routePathString =
+        routePositions.length >= 2
+          ? routePositions
+              .map((pos, i) => `${i === 0 ? "M" : "L"} ${pos.x} ${pos.y}`)
+              .join(" ")
+          : null;
+
       return {
         transform,
         roomLabels,
         floorBoundary,
         hasContent: true,
         nodeLookup,
+        routePositions,
+        routePathString,
       };
     }, [
       contentHeight,
@@ -337,6 +354,7 @@ export default function SkiaMapCanvas({
       floorMap,
       height,
       rotation,
+      route,
       width,
       zoom,
     ]);
@@ -391,6 +409,30 @@ export default function SkiaMapCanvas({
             />
           );
         })}
+
+        {routePathString !== null ? (
+          <Path
+            path={routePathString}
+            color="#2563eb"
+            style="stroke"
+            strokeWidth={4}
+            strokeCap="round"
+            strokeJoin="round"
+          />
+        ) : null}
+
+        {routePositions.length >= 1 ? (
+          <Circle cx={routePositions[0].x} cy={routePositions[0].y} r={7} color="#16a34a" />
+        ) : null}
+
+        {routePositions.length >= 2 ? (
+          <Circle
+            cx={routePositions[routePositions.length - 1].x}
+            cy={routePositions[routePositions.length - 1].y}
+            r={7}
+            color="#dc2626"
+          />
+        ) : null}
 
         {floorBoundary.map((point, index) => {
           const nextPoint = floorBoundary[(index + 1) % floorBoundary.length];
