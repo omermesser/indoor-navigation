@@ -41,6 +41,7 @@ Thumbs.db
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
+.claude/
 
 # Sensitive mobile certs/keys
 *.jks
