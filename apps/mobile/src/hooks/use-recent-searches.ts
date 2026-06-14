@@ -14,7 +14,14 @@ export function useRecentSearches(): {
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
       .then((raw) => {
-        if (raw) setRecents(JSON.parse(raw) as SearchResult[]);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as SearchResult[];
+        // Drop entries stored before floorId was added to SearchResult
+        const valid = parsed.filter((r) => r.floorId);
+        setRecents(valid);
+        if (valid.length !== parsed.length) {
+          void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(valid));
+        }
       })
       .catch(() => {});
   }, []);

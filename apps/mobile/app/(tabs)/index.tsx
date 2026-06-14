@@ -65,7 +65,7 @@ export default function HomeScreen() {
   const [rotation, setRotation] = useState(0);
   const [showRoute, setShowRoute] = useState(true);
   const [floorPickerVisible, setFloorPickerVisible] = useState(false);
-  const [pinCenter, setPinCenter] = useState<{ x: number; y: number } | null>(null);
+  const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
   const mapVerticalScrollRef = useRef<ScrollView>(null);
   const mapHorizontalScrollRef = useRef<ScrollView>(null);
   const mapViewportRef = useRef<View>(null);
@@ -126,7 +126,7 @@ export default function HomeScreen() {
   // Switch to the correct floor when a place is selected
   useEffect(() => {
     if (!place) {
-      setPinCenter(null);
+      setPinPlace(null);
       return;
     }
     const targetFloor = floors.find((f) => f.id === place.floorId);
@@ -136,33 +136,20 @@ export default function HomeScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place]);
 
-  // Compute pin position and start 10s auto-clear timer once the correct floor is loaded
+  // Show pin circle and start 10s auto-clear timer once the correct floor is loaded
   useEffect(() => {
     if (!place || status !== "success" || !floorMap || floor?.id !== place.floorId) return;
 
-    let center: { x: number; y: number } | null = null;
+    const exists =
+      place.kind === "room"
+        ? floorMap.rooms.some((r) => r.id === place.id)
+        : place.kind === "poi" && !!place.nodeId
+          ? floorMap.nodes.some((n) => n.id === place.nodeId)
+          : false;
 
-    if (place.kind === "room") {
-      const room = floorMap.rooms.find((r) => r.id === place.id);
-      const outline = room?.outline ?? [];
-      if (outline.length > 0) {
-        const xs = outline.map((p) => p.x);
-        const ys = outline.map((p) => p.y);
-        center = {
-          x: (Math.min(...xs) + Math.max(...xs)) / 2,
-          y: (Math.min(...ys) + Math.max(...ys)) / 2,
-        };
-      }
-    } else if (place.kind === "poi" && place.nodeId) {
-      const node = floorMap.nodes.find((n) => n.id === place.nodeId);
-      if (node) {
-        center = { x: node.position.x, y: node.position.y };
-      }
-    }
+    if (!exists) return;
 
-    if (!center) return;
-
-    setPinCenter(center);
+    setPinPlace({ id: place.id, kind: place.kind, nodeId: place.nodeId });
     setZoom(1);
     mapHorizontalScrollRef.current?.scrollTo({ x: 0, animated: false });
     mapVerticalScrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -172,7 +159,7 @@ export default function HomeScreen() {
 
     const timer = setTimeout(() => {
       setPlace(null);
-      setPinCenter(null);
+      setPinPlace(null);
     }, 10_000);
 
     return () => clearTimeout(timer);
@@ -520,7 +507,7 @@ export default function HomeScreen() {
                     zoom={zoom}
                     rotation={rotation}
                     route={showRoute ? DUMMY_ROUTE : null}
-                    pinCenter={pinCenter}
+                    pinPlace={pinPlace}
                   />
                 </View>
               </ScrollView>
