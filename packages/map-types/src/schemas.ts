@@ -149,3 +149,8 @@ export const BuildingSchema = z.object({
   address: z.string().optional(),
 });
 export type Building = z.infer<typeof BuildingSchema>;
+
+export const NavigationRouteSchema = z.object({
+  nodeIds: z.array(z.string()),
+});
+export type NavigationRoute = z.infer<typeof NavigationRouteSchema>;
