@@ -12,9 +12,11 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 
 import SkiaMapCanvas from "@/src/components/map/skia-map-canvas";
 import { useMapBootstrap } from "@/src/hooks/use-map-bootstrap";
+import { IconSymbol } from "@/components/ui/icon-symbol";
 import type { NavigationRoute } from "@indoor/map-types";
 
 const MIN_ZOOM = 0.7;
@@ -53,6 +55,7 @@ const DUMMY_ROUTE: NavigationRoute = {
 };
 
 export default function HomeScreen() {
+  const router = useRouter();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { status, errorMessage, floorMap, floors, floor, reload, selectFloor } = useMapBootstrap();
@@ -292,74 +295,19 @@ export default function HomeScreen() {
     >
       <View style={styles.controlsSection}>
         <View style={styles.controlsTopRow}>
-          <View style={styles.zoomRow}>
-            <Pressable
-              disabled={!canZoomOut}
-              style={[
-                styles.zoomButton,
-                {
-                  backgroundColor: canZoomOut
-                    ? ACTIVE_ZOOM_BUTTON_COLOR
-                    : DISABLED_ZOOM_BUTTON_COLOR,
-                },
-              ]}
-              onPress={() =>
-                setZoom((currentZoom) =>
-                  clamp(currentZoom - ZOOM_STEP, MIN_ZOOM, MAX_ZOOM),
-                )
-              }
-            >
-              <Text style={styles.zoomButtonText}>-</Text>
-            </Pressable>
-
-            <Pressable
-              disabled={!canZoomIn}
-              style={[
-                styles.zoomButton,
-                {
-                  backgroundColor: canZoomIn
-                    ? ACTIVE_ZOOM_BUTTON_COLOR
-                    : DISABLED_ZOOM_BUTTON_COLOR,
-                },
-              ]}
-              onPress={() =>
-                setZoom((currentZoom) =>
-                  clamp(currentZoom + ZOOM_STEP, MIN_ZOOM, MAX_ZOOM),
-                )
-              }
-            >
-              <Text style={styles.zoomButtonText}>+</Text>
-            </Pressable>
-
-            <Pressable
-              disabled={!canResetZoom}
-              style={[
-                styles.zoomResetButton,
-                {
-                  backgroundColor: canResetZoom
-                    ? ACTIVE_ZOOM_BUTTON_COLOR
-                    : DISABLED_ZOOM_BUTTON_COLOR,
-                },
-              ]}
-              onPress={() => setZoom(1)}
-            >
-              <Text style={styles.zoomResetButtonText}>Reset</Text>
-            </Pressable>
-
-            <Pressable
-              style={[
-                styles.zoomResetButton,
-                {
-                  backgroundColor: showRoute
-                    ? ACTIVE_ZOOM_BUTTON_COLOR
-                    : DISABLED_ZOOM_BUTTON_COLOR,
-                },
-              ]}
-              onPress={() => setShowRoute((prev) => !prev)}
-            >
-              <Text style={styles.zoomResetButtonText}>{showRoute ? "Hide Route" : "Show Route"}</Text>
-            </Pressable>
-          </View>
+          <Pressable
+            style={[
+              styles.zoomResetButton,
+              {
+                backgroundColor: showRoute
+                  ? ACTIVE_ZOOM_BUTTON_COLOR
+                  : DISABLED_ZOOM_BUTTON_COLOR,
+              },
+            ]}
+            onPress={() => setShowRoute((prev) => !prev)}
+          >
+            <Text style={styles.zoomResetButtonText}>{showRoute ? "Hide Route" : "Show Route"}</Text>
+          </Pressable>
 
           <Pressable
             style={styles.floorIndicator}
@@ -370,25 +318,12 @@ export default function HomeScreen() {
           </Pressable>
 
           <Pressable
-            disabled={!canResetRotation}
-            hitSlop={8}
-            style={[
-              styles.rotateResetButton,
-              {
-                backgroundColor: "transparent",
-                opacity: canResetRotation ? 1 : 0.45,
-              },
-            ]}
-            onPress={() => setRotation(0)}
+            style={styles.searchButton}
+            onPress={() => router.push("/search")}
           >
-            <Image
-              source={require("../../assets/images/cardinal-point.png")}
-              style={styles.rotateResetIcon}
-            />
+            <IconSymbol name="magnifyingglass" size={18} color="#ffffff" />
           </Pressable>
         </View>
-
-        <Text style={styles.zoomText}>{Math.round(zoom * 100)}%</Text>
 
         {status === "loading" ? (
           <View style={styles.loadingBadge}>
@@ -411,6 +346,43 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.mapContainer}>
+        <View style={styles.compassOverlay}>
+          <Pressable
+            disabled={!canZoomIn}
+            hitSlop={8}
+            onPress={() =>
+              setZoom((currentZoom) =>
+                clamp(currentZoom + ZOOM_STEP, MIN_ZOOM, MAX_ZOOM),
+              )
+            }
+          >
+            <Text style={[styles.overlayZoomText, { opacity: canZoomIn ? 1 : 0.35 }]}>+</Text>
+          </Pressable>
+
+          <Pressable
+            disabled={!canZoomOut}
+            hitSlop={8}
+            onPress={() =>
+              setZoom((currentZoom) =>
+                clamp(currentZoom - ZOOM_STEP, MIN_ZOOM, MAX_ZOOM),
+              )
+            }
+          >
+            <Text style={[styles.overlayZoomText, { opacity: canZoomOut ? 1 : 0.35 }]}>−</Text>
+          </Pressable>
+
+          <Pressable
+            disabled={!canResetRotation && !canResetZoom}
+            hitSlop={8}
+            style={{ opacity: canResetRotation || canResetZoom ? 1 : 0.45 }}
+            onPress={() => { setRotation(0); setZoom(1); }}
+          >
+            <Image
+              source={require("../../assets/images/cardinal-point.png")}
+              style={styles.rotateResetIcon}
+            />
+          </Pressable>
+        </View>
         <GestureDetector gesture={mapGesture}>
           <View
             ref={mapViewportRef}
@@ -621,33 +593,12 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "700",
   },
-  zoomRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  zoomButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  zoomButtonText: {
-    color: "#ffffff",
-    fontSize: 22,
-    fontWeight: "700",
-    lineHeight: 22,
-  },
-  zoomText: {
-    minWidth: 54,
-    textAlign: "left",
-    fontWeight: "700",
+  overlayZoomText: {
+    fontSize: 26,
+    fontWeight: "300",
     color: "#15273d",
-    backgroundColor: "rgba(255,255,255,0.9)",
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 10,
+    lineHeight: 30,
+    textAlign: "center",
   },
   zoomResetButton: {
     paddingHorizontal: 12,
@@ -658,9 +609,19 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "700",
   },
-  rotateResetButton: {
-    paddingHorizontal: 0,
-    paddingVertical: 0,
+  compassOverlay: {
+    position: "absolute",
+    bottom: 12,
+    left: 12,
+    zIndex: 10,
+    alignItems: "center",
+    gap: 8,
+  },
+  searchButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: ACTIVE_ZOOM_BUTTON_COLOR,
     alignItems: "center",
     justifyContent: "center",
   },
