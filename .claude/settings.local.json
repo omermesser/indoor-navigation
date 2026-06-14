@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm --version)",
+      "Bash(node *)",
+      "Bash(Remove-Item -Recurse -Force node_modules)",
+      "Bash(npm install *)",
+      "Bash(curl -s http://localhost:3001/api/buildings)",
+      "Bash(python -m json.tool)",
+      "Bash(curl -s \"http://localhost:3001/api/buildings/69c2ac0e68d06824f18bbc2a/floors\")",
+      "Bash(curl -s \"http://localhost:3001/api/buildings/661f00000000000000000001/floors\")",
+      "Bash(Get-ChildItem -Recurse \"C:\\\\Users\\\\bar_a\\\\dev\\\\indoor-navigation\\\\apps\\\\mobile\" -Directory)",
+      "Bash(Select-Object FullName)",
+      "Bash(Head -30)",
+      "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\bar_a\\\\dev\\\\indoor-navigation\" -Recurse -Directory)",
+      "Bash(Select-Object -ExpandProperty FullName)",
+      "Bash(grep -E \"\\\\.\\(ts|tsx\\)$\")",
+      "Bash(dir C:\\\\Users\\\\bar_a\\\\dev\\\\indoor-navigation\\\\packages\\\\map-types\\\\dist *)",
+      "Bash(dir \"C:\\\\Users\\\\bar_a\\\\dev\\\\indoor-navigation\\\\node_modules\\\\@shopify\\\\react-native-skia\\\\src\")",
+      "Bash(dir \"C:\\\\Users\\\\bar_a\\\\dev\\\\indoor-navigation\\\\node_modules\\\\@shopify\\\\react-native-skia\\\\lib\\\\typescript\")",
+      "PowerShell(npm run *)",
+      "Bash(git *)"
+    ]
+  }
+}

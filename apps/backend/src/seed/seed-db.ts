@@ -9,6 +9,7 @@ import {
   seededFloors,
   seededNodes,
   seededPois,
+  seededPortals,
   seededRooms,
   seededWalls,
 } from "./tiny-seed.js";
@@ -78,6 +79,7 @@ export async function seedTinyMapData(): Promise<void> {
   await upsertMany(WallModel, seededWalls);
   await upsertMany(RoomModel, seededRooms);
   await upsertMany(PoiModel, seededPois);
+  await upsertMany(PortalModel, seededPortals);
 }
 
 export async function getSeedStats(): Promise<Record<string, number>> {

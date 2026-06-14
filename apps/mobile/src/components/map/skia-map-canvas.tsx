@@ -1,7 +1,7 @@
-import type { FloorMap, NavigationRoute } from "@indoor/map-types";
+import type { FloorMap, NavigationRoute, PortalNode } from "@indoor/map-types";
 import { Canvas, Circle, Line, Path, Rect } from "@shopify/react-native-skia";
 import { useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 
 interface SkiaMapCanvasProps {
   width: number;
@@ -152,7 +152,7 @@ export default function SkiaMapCanvas({
   rotation = 0,
   route = null,
 }: SkiaMapCanvasProps) {
-  const { transform, roomLabels, floorBoundary, hasContent, nodeLookup, routePositions, routePathString } =
+  const { transform, roomLabels, floorBoundary, hasContent, nodeLookup, routePositions, routePathString, portalMarkers } =
     useMemo(() => {
       const nodes = floorMap?.nodes ?? [];
       const roomPoints = (floorMap?.rooms ?? []).flatMap(
@@ -174,6 +174,7 @@ export default function SkiaMapCanvas({
           nodeLookup: new Map<string, Position>(),
           routePositions: [] as Position[],
           routePathString: null as string | null,
+          portalMarkers: [] as { id: string; position: Position; portalKind: string }[],
         };
       }
 
@@ -337,6 +338,14 @@ export default function SkiaMapCanvas({
               .join(" ")
           : null;
 
+      const portalMarkers = (floorMap?.nodes ?? [])
+        .filter((node): node is PortalNode => node.kind === "portal")
+        .flatMap((node) => {
+          const pos = nodeLookup.get(node.id);
+          if (!pos) return [];
+          return [{ id: node.id, position: pos, portalKind: node.data.portalKind }];
+        });
+
       return {
         transform,
         roomLabels,
@@ -345,6 +354,7 @@ export default function SkiaMapCanvas({
         nodeLookup,
         routePositions,
         routePathString,
+        portalMarkers,
       };
     }, [
       contentHeight,
@@ -451,6 +461,34 @@ export default function SkiaMapCanvas({
       </Canvas>
 
       <View pointerEvents="none" style={styles.labelsLayer}>
+        {portalMarkers.map((marker) => (
+          <View
+            key={marker.id}
+            style={[
+              styles.portalMarker,
+              {
+                left: marker.position.x - 14,
+                top: marker.position.y - 14,
+                backgroundColor:
+                  marker.portalKind === "elevator"
+                    ? "#1d4ed8"
+                    : marker.portalKind === "stairs"
+                      ? "#7c3aed"
+                      : "#374151",
+              },
+            ]}
+          >
+            <Image
+              source={
+                marker.portalKind === "elevator"
+                  ? require("../../../assets/images/elevator-icon.png")
+                  : require("../../../assets/images/stairs-icon.png")
+              }
+              style={styles.portalMarkerIcon}
+            />
+          </View>
+        ))}
+
         {roomLabels.map((label) => (
           <View
             key={label.id}
@@ -513,5 +551,19 @@ const styles = StyleSheet.create({
   },
   emptyOverlay: {
     ...StyleSheet.absoluteFillObject,
+  },
+  portalMarker: {
+    position: "absolute",
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  portalMarkerIcon: {
+    width: 18,
+    height: 18,
+    resizeMode: "contain",
+    tintColor: "#ffffff",
   },
 });
