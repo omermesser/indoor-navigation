@@ -9,6 +9,7 @@ import "react-native-reanimated";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { SelectedPlaceProvider } from "@/src/context/selected-place-context";
 
 export const unstable_settings = {
   anchor: "(tabs)",
@@ -20,6 +21,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+        <SelectedPlaceProvider>
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="search" options={{ headerShown: false }} />
@@ -28,6 +30,7 @@ export default function RootLayout() {
             options={{ presentation: "modal", title: "Modal" }}
           />
         </Stack>
+        </SelectedPlaceProvider>
         <StatusBar style="auto" />
       </ThemeProvider>
     </GestureHandlerRootView>

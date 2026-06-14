@@ -14,6 +14,7 @@ interface SkiaMapCanvasProps {
   zoom?: number;
   rotation?: number;
   route?: NavigationRoute | null;
+  pinCenter?: { x: number; y: number } | null;
 }
 
 type Position = { x: number; y: number };
@@ -151,6 +152,7 @@ export default function SkiaMapCanvas({
   zoom = 1,
   rotation = 0,
   route = null,
+  pinCenter = null,
 }: SkiaMapCanvasProps) {
   const { transform, roomLabels, floorBoundary, hasContent, nodeLookup, routePositions, routePathString, portalMarkers } =
     useMemo(() => {
@@ -442,6 +444,13 @@ export default function SkiaMapCanvas({
             r={7}
             color="#dc2626"
           />
+        ) : null}
+
+        {pinCenter ? (
+          <>
+            <Circle cx={transform(pinCenter).x} cy={transform(pinCenter).y} r={10} color="#ef4444" />
+            <Circle cx={transform(pinCenter).x} cy={transform(pinCenter).y} r={4} color="#ffffff" />
+          </>
         ) : null}
 
         {floorBoundary.map((point, index) => {

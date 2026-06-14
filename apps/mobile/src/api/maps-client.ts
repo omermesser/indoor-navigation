@@ -3,6 +3,7 @@ import type {
   BuildingsResponse,
   FloorMap,
   FloorsResponse,
+  SearchResponse,
 } from "@indoor/map-types";
 import { Platform } from "react-native";
 
@@ -53,6 +54,10 @@ export async function fetchFloors(buildingId: string): Promise<FloorsResponse> {
 
 export async function fetchFloorMap(floorId: string): Promise<FloorMap> {
   return request<FloorMap>(`/api/floors/${encodeURIComponent(floorId)}/map`);
+}
+
+export async function fetchSearch(query: string): Promise<SearchResponse> {
+  return request<SearchResponse>(`/api/search?q=${encodeURIComponent(query)}`);
 }
 
 export function getApiBaseUrl(): string {

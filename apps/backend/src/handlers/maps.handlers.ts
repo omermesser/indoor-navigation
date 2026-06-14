@@ -8,9 +8,15 @@ import type {
   FloorsResponse,
   FloorMap,
   MapNode,
+  SearchResponse,
+  SearchResult,
 } from "@indoor/map-types";
 
 // --- Helpers ---
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 async function getAggregatedNodes(floorId: string): Promise<MapNode[]> {
   const nodes: MapNode[] = await NodeModel.aggregate([
@@ -144,4 +150,87 @@ export const getFloorMap = async (
     walls,
     rooms,
   });
+};
+
+export const searchPlaces = async (
+  req: Request<{}, {}, {}, { q?: string }>,
+  res: Response<SearchResponse>,
+) => {
+  const q = ((req.query as { q?: string }).q ?? "").trim();
+  if (!q) {
+    res.json({ results: [] });
+    return;
+  }
+
+  const wordPrefixRegex = new RegExp(`\\b${escapeRegex(q)}`, "i");
+  const keywordPrefixRegex = new RegExp(`^${escapeRegex(q)}`, "i");
+
+  const [matchingRooms, matchingPois] = await Promise.all([
+    RoomModel.find({ name: wordPrefixRegex }),
+    PoiModel.aggregate<{ id: string; label: string; floorId: string; nodeIdStr?: string }>([
+      { $match: { $or: [{ label: wordPrefixRegex }, { keywords: keywordPrefixRegex }] } },
+      {
+        $lookup: {
+          from: "nodes",
+          localField: "nodeId",
+          foreignField: "_id",
+          as: "node",
+        },
+      },
+      {
+        $addFields: {
+          id: { $toString: "$_id" },
+          floorId: { $arrayElemAt: ["$node.floorId", 0] },
+          nodeIdStr: { $toString: "$nodeId" },
+        },
+      },
+      { $project: { _id: 0, node: 0, nodeId: 0, __v: 0 } },
+    ]),
+  ]);
+
+  const allFloorIds = [
+    ...matchingRooms.map((r) => r.floorId),
+    ...matchingPois.map((p) => p.floorId).filter(Boolean),
+  ];
+  const uniqueFloorIds = [...new Set(allFloorIds)];
+
+  if (uniqueFloorIds.length === 0) {
+    res.json({ results: [] });
+    return;
+  }
+
+  const floors = await FloorModel.find({ _id: { $in: uniqueFloorIds } });
+  const floorById = new Map(floors.map((f) => [f.id, f]));
+
+  const uniqueBuildingIds = [...new Set(floors.map((f) => f.buildingId))];
+  const buildings = await BuildingModel.find({ _id: { $in: uniqueBuildingIds } });
+  const buildingById = new Map(buildings.map((b) => [b.id, b]));
+
+  const seen = new Set<string>();
+  const results: SearchResult[] = [];
+
+  for (const room of matchingRooms) {
+    const floor = floorById.get(room.floorId);
+    if (!floor) continue;
+    const building = buildingById.get(floor.buildingId);
+    if (!building) continue;
+    const dedupKey = `${room.name.toLowerCase()}:${room.floorId}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    results.push({ id: room.id, kind: "room", name: room.name, buildingName: building.name, floorName: floor.name, floorId: room.floorId });
+  }
+
+  for (const poi of matchingPois) {
+    if (!poi.floorId) continue;
+    const floor = floorById.get(poi.floorId);
+    if (!floor) continue;
+    const building = buildingById.get(floor.buildingId);
+    if (!building) continue;
+    const dedupKey = `${poi.label.toLowerCase()}:${poi.floorId}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    results.push({ id: poi.id, kind: "poi", name: poi.label, buildingName: building.name, floorName: floor.name, floorId: poi.floorId, nodeId: poi.nodeIdStr });
+  }
+
+  res.json({ results });
 };

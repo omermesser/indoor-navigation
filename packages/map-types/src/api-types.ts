@@ -14,3 +14,19 @@ export interface ApiErrorPayload {
     message: string;
   };
 }
+
+export type SearchResultKind = "room" | "poi";
+
+export interface SearchResult {
+  id: string;
+  kind: SearchResultKind;
+  name: string;
+  buildingName: string;
+  floorName: string;
+  floorId: string;
+  nodeId?: string;
+}
+
+export interface SearchResponse {
+  results: SearchResult[];
+}
