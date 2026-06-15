@@ -130,6 +130,26 @@ export const seededNodes: any[] = [
     position: { x: 630, y: 350 },
     kind: "point",
   },
+  // Floor 1: tea places
+  {
+    id: "661f00000000000000000040",
+    floorId: SEEDED_FLOOR_ID,
+    position: { x: 180, y: 360 },
+    kind: "poi",
+  },
+  {
+    id: "661f00000000000000000041",
+    floorId: SEEDED_FLOOR_ID,
+    position: { x: 400, y: 360 },
+    kind: "poi",
+  },
+  // Floor 3: tea place
+  {
+    id: "661f00000000000000000042",
+    floorId: SEEDED_FLOOR3_ID,
+    position: { x: 450, y: 200 },
+    kind: "poi",
+  },
   // Floor 1 portals
   {
     id: "661f00000000000000000016",
@@ -404,6 +424,31 @@ export const seededPois: any[] = [
     category: "service",
     keywords: ["medicine", "drugs", "prescription"],
   },
+  // Tea places (Floor 1 x2, Floor 3 x1)
+  {
+    id: "661f00000000000000000240",
+    floorId: SEEDED_FLOOR_ID,
+    nodeId: "661f00000000000000000040",
+    label: "Tea and Coffee Corner",
+    category: "food",
+    keywords: ["tea", "coffee", "drinks"],
+  },
+  {
+    id: "661f00000000000000000241",
+    floorId: SEEDED_FLOOR_ID,
+    nodeId: "661f00000000000000000041",
+    label: "Cafeteria",
+    category: "food",
+    keywords: ["tea", "coffee", "food", "lunch"],
+  },
+  {
+    id: "661f00000000000000000242",
+    floorId: SEEDED_FLOOR3_ID,
+    nodeId: "661f00000000000000000042",
+    label: "Tea Garden",
+    category: "relaxation",
+    keywords: ["tea", "garden", "rest"],
+  },
 ];
 
 export const seededPortals: PortalNodeData[] = [
@@ -527,6 +572,34 @@ export const seededRooms: any[] = [
     ],
   },
 
+  // Floor 1: tea places
+  {
+    id: "661f00000000000000000340",
+    floorId: SEEDED_FLOOR_ID,
+    name: "Tea and Coffee Corner",
+    sizeM2: 18,
+    entryNodeIds: ["661f00000000000000000040"],
+    outline: [
+      { x: 60, y: 280 },
+      { x: 200, y: 280 },
+      { x: 200, y: 400 },
+      { x: 60, y: 400 },
+    ],
+  },
+  {
+    id: "661f00000000000000000341",
+    floorId: SEEDED_FLOOR_ID,
+    name: "Cafeteria",
+    sizeM2: 30,
+    entryNodeIds: ["661f00000000000000000041"],
+    outline: [
+      { x: 200, y: 280 },
+      { x: 480, y: 280 },
+      { x: 480, y: 400 },
+      { x: 200, y: 400 },
+    ],
+  },
+
   // Floor 3: Treatment & Surgery
   {
     id: "661f00000000000000000321",
@@ -552,6 +625,20 @@ export const seededRooms: any[] = [
       { x: 720, y: 50 },
       { x: 720, y: 160 },
       { x: 340, y: 160 },
+    ],
+  },
+  // Floor 3: tea place
+  {
+    id: "661f00000000000000000342",
+    floorId: SEEDED_FLOOR3_ID,
+    name: "Tea Garden",
+    sizeM2: 20,
+    entryNodeIds: ["661f00000000000000000042"],
+    outline: [
+      { x: 340, y: 170 },
+      { x: 560, y: 170 },
+      { x: 560, y: 270 },
+      { x: 340, y: 270 },
     ],
   },
 ];

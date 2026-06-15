@@ -14,6 +14,7 @@ interface SkiaMapCanvasProps {
   zoom?: number;
   rotation?: number;
   route?: NavigationRoute | null;
+  pinPlace?: { id: string; kind: "room" | "poi"; nodeId?: string } | null;
 }
 
 type Position = { x: number; y: number };
@@ -151,8 +152,9 @@ export default function SkiaMapCanvas({
   zoom = 1,
   rotation = 0,
   route = null,
+  pinPlace = null,
 }: SkiaMapCanvasProps) {
-  const { transform, roomLabels, floorBoundary, hasContent, nodeLookup, routePositions, routePathString, portalMarkers } =
+  const { transform, roomLabels, floorBoundary, hasContent, nodeLookup, routePositions, routePathString, portalMarkers, pinCircle } =
     useMemo(() => {
       const nodes = floorMap?.nodes ?? [];
       const roomPoints = (floorMap?.rooms ?? []).flatMap(
@@ -175,6 +177,7 @@ export default function SkiaMapCanvas({
           routePositions: [] as Position[],
           routePathString: null as string | null,
           portalMarkers: [] as { id: string; position: Position; portalKind: string }[],
+          pinCircle: null as { cx: number; cy: number; r: number } | null,
         };
       }
 
@@ -346,6 +349,35 @@ export default function SkiaMapCanvas({
           return [{ id: node.id, position: pos, portalKind: node.data.portalKind }];
         });
 
+      let pinCircle: { cx: number; cy: number; r: number } | null = null;
+      if (pinPlace) {
+        if (pinPlace.kind === "room") {
+          const room = (floorMap?.rooms ?? []).find((r) => r.id === pinPlace.id);
+          const outline = room?.outline ?? [];
+          if (outline.length > 0) {
+            const pts = outline.map(transform);
+            const xs = pts.map((p) => p.x);
+            const ys = pts.map((p) => p.y);
+            const minLx = Math.min(...xs);
+            const maxLx = Math.max(...xs);
+            const minLy = Math.min(...ys);
+            const maxLy = Math.max(...ys);
+            const w = maxLx - minLx;
+            const h = maxLy - minLy;
+            pinCircle = {
+              cx: (minLx + maxLx) / 2,
+              cy: (minLy + maxLy) / 2,
+              r: Math.min(w, h) / 2 + 4,
+            };
+          }
+        } else if (pinPlace.kind === "poi" && pinPlace.nodeId) {
+          const pos = nodeLookup.get(pinPlace.nodeId);
+          if (pos) {
+            pinCircle = { cx: pos.x, cy: pos.y, r: 12 };
+          }
+        }
+      }
+
       return {
         transform,
         roomLabels,
@@ -355,6 +387,7 @@ export default function SkiaMapCanvas({
         routePositions,
         routePathString,
         portalMarkers,
+        pinCircle,
       };
     }, [
       contentHeight,
@@ -367,6 +400,7 @@ export default function SkiaMapCanvas({
       route,
       width,
       zoom,
+      pinPlace,
     ]);
 
   return (
@@ -441,6 +475,17 @@ export default function SkiaMapCanvas({
             cy={routePositions[routePositions.length - 1].y}
             r={7}
             color="#dc2626"
+          />
+        ) : null}
+
+        {pinCircle ? (
+          <Circle
+            cx={pinCircle.cx}
+            cy={pinCircle.cy}
+            r={pinCircle.r}
+            color="#ef4444"
+            style="stroke"
+            strokeWidth={3}
           />
         ) : null}
 
