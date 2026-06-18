@@ -18,7 +18,7 @@ import SkiaMapCanvas from "@/src/components/map/skia-map-canvas";
 import { useMapBootstrap } from "@/src/hooks/use-map-bootstrap";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
-import type { NavigationRoute } from "@indoor/map-types";
+import { findRoute } from "@indoor/algorithms";
 
 const MIN_ZOOM = 0.7;
 const MAX_ZOOM = 2.5;
@@ -45,22 +45,12 @@ function getRotatedBounds(
   };
 }
 
-const DUMMY_ROUTE: NavigationRoute = {
-  nodeIds: [
-    "661f00000000000000000007", // Room 101 entry
-    "661f00000000000000000004", // hallway near Room 101
-    "661f00000000000000000005", // hallway middle
-    "661f00000000000000000006", // hallway near Room 105
-    "661f00000000000000000011", // Room 105 entry
-  ],
-};
-
 export default function HomeScreen() {
   const router = useRouter();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { status, errorMessage, floorMap, floors, floor, reload, selectFloor } = useMapBootstrap();
-  const { place, setPlace } = useSelectedPlace();
+  const { place, setPlace, start, setStart } = useSelectedPlace();
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [showRoute, setShowRoute] = useState(true);
@@ -136,7 +126,20 @@ export default function HomeScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place]);
 
-  // Show pin circle and start 10s auto-clear timer once the correct floor is loaded
+  // When a starting point is selected, jump to its floor and reset zoom so the
+  // green start marker is immediately visible on the map.
+  useEffect(() => {
+    if (!start) return;
+    const targetFloor = floors.find((f) => f.id === start.floorId);
+    if (targetFloor && floor?.id !== start.floorId) {
+      selectFloor(targetFloor);
+    }
+    setZoom(1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start]);
+
+  // Show the destination marker once its floor is loaded. It persists until the
+  // user clears the navigation (the ✕ in the From/To bar).
   useEffect(() => {
     if (!place || status !== "success" || !floorMap || floor?.id !== place.floorId) return;
 
@@ -156,13 +159,6 @@ export default function HomeScreen() {
     horizontalOffsetRef.current = 0;
     verticalOffsetRef.current = 0;
     wasScrollableRef.current = false;
-
-    const timer = setTimeout(() => {
-      setPlace(null);
-      setPinPlace(null);
-    }, 10_000);
-
-    return () => clearTimeout(timer);
   }, [place, status, floorMap, floor]);
 
   const pinchGesture = useMemo(() => {
@@ -322,6 +318,69 @@ export default function HomeScreen() {
     scrollContentWidth,
   ]);
 
+  // Compute the navigation route on-device from the selected start + destination.
+  // Same-floor only for now — multi-floor routing comes later.
+  // Kept as state + effect (with an isRouting flag) so a loading state is ready
+  // for when pathfinding becomes asynchronous.
+  const [computedRoute, setComputedRoute] =
+    useState<ReturnType<typeof findRoute>>(null);
+  const [isRouting, setIsRouting] = useState(false);
+
+  useEffect(() => {
+    // findRoute accepts a node id or a room id (rooms resolve to entryNodeIds).
+    const fromId = start
+      ? start.kind === "room"
+        ? start.id
+        : start.nodeId
+      : undefined;
+    const toId = place
+      ? place.kind === "room"
+        ? place.id
+        : place.nodeId
+      : undefined;
+    const sameFloor =
+      !!floorMap &&
+      !!start &&
+      !!place &&
+      start.floorId === floorMap.floorId &&
+      place.floorId === floorMap.floorId;
+
+    if (!floorMap || !sameFloor || !fromId || !toId || fromId === toId) {
+      setComputedRoute(null);
+      setIsRouting(false);
+      return;
+    }
+
+    setIsRouting(true);
+    setComputedRoute(
+      findRoute(floorMap.nodes, floorMap.edges, floorMap.rooms, fromId, toId),
+    );
+    setIsRouting(false);
+  }, [floorMap, start, place]);
+
+  // Show the selected start on the current floor (green marker), even before a
+  // destination is chosen.
+  const startPin = useMemo(() => {
+    if (!start || !floorMap || start.floorId !== floorMap.floorId) return null;
+    if (start.kind === "room") {
+      return floorMap.rooms.some((r) => r.id === start.id)
+        ? { id: start.id, kind: "room" as const }
+        : null;
+    }
+    return start.nodeId && floorMap.nodes.some((n) => n.id === start.nodeId)
+      ? { id: start.id, kind: "poi" as const, nodeId: start.nodeId }
+      : null;
+  }, [start, floorMap]);
+
+  const isDifferentFloorNav =
+    !!start && !!place && start.floorId !== place.floorId;
+
+  const clearNavigation = () => {
+    setStart(null);
+    setPlace(null);
+    setPinPlace(null);
+  };
+
   const canZoomOut = zoom > MIN_ZOOM + 0.001;
   const canZoomIn = zoom < MAX_ZOOM - 0.001;
   const canResetZoom = Math.abs(zoom - 1) > 0.001;
@@ -370,10 +429,67 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
+        <View style={styles.navBar}>
+          <View style={styles.navRows}>
+            <Pressable
+              style={styles.navRow}
+              onPress={() =>
+                router.push({ pathname: "/search", params: { mode: "start" } })
+              }
+            >
+              <Text style={styles.navLabel}>From</Text>
+              <Text
+                style={[styles.navValue, !start && styles.navValuePlaceholder]}
+                numberOfLines={1}
+              >
+                {start?.name ?? "Choose starting point"}
+              </Text>
+            </Pressable>
+            <View style={styles.navDivider} />
+            <Pressable
+              style={styles.navRow}
+              onPress={() => router.push("/search")}
+            >
+              <Text style={styles.navLabel}>To</Text>
+              <Text
+                style={[styles.navValue, !place && styles.navValuePlaceholder]}
+                numberOfLines={1}
+              >
+                {place?.name ?? "Choose destination"}
+              </Text>
+            </Pressable>
+          </View>
+          {(start || place) && (
+            <Pressable
+              style={styles.navClearButton}
+              hitSlop={8}
+              onPress={clearNavigation}
+            >
+              <Text style={styles.navClearText}>✕</Text>
+            </Pressable>
+          )}
+        </View>
+
+        {isDifferentFloorNav ? (
+          <View style={styles.navHint}>
+            <Text style={styles.navHintText}>
+              Start and destination are on different floors — multi-floor
+              routing is coming soon.
+            </Text>
+          </View>
+        ) : null}
+
         {status === "loading" ? (
           <View style={styles.loadingBadge}>
             <ActivityIndicator size="small" color="#174c8f" />
             <Text style={styles.loadingBadgeText}>Loading map data...</Text>
+          </View>
+        ) : null}
+
+        {isRouting ? (
+          <View style={styles.loadingBadge}>
+            <ActivityIndicator size="small" color="#174c8f" />
+            <Text style={styles.loadingBadgeText}>Finding route…</Text>
           </View>
         ) : null}
 
@@ -506,8 +622,9 @@ export default function HomeScreen() {
                     floorMap={floorMap}
                     zoom={zoom}
                     rotation={rotation}
-                    route={showRoute ? DUMMY_ROUTE : null}
+                    route={showRoute ? computedRoute : null}
                     pinPlace={pinPlace}
+                    startPin={startPin}
                   />
                 </View>
               </ScrollView>
@@ -598,6 +715,77 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+  },
+  navBar: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#ffffff",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  navRows: {
+    flex: 1,
+  },
+  navRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 6,
+  },
+  navLabel: {
+    width: 40,
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#9aaec4",
+    textTransform: "uppercase",
+  },
+  navValue: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#15273d",
+  },
+  navValuePlaceholder: {
+    color: "#9aaec4",
+    fontWeight: "500",
+  },
+  navDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#e2e8f0",
+  },
+  navClearButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "#eef3f9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  navClearText: {
+    color: "#174c8f",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  navHint: {
+    width: "100%",
+    backgroundColor: "rgba(255, 246, 224, 0.96)",
+    borderColor: "#e6cf8b",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  navHintText: {
+    color: "#7a5d12",
+    fontSize: 13,
   },
   loadingBadge: {
     flexDirection: "row",

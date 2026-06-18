@@ -53,15 +53,9 @@ export const seededFloors: Floor[] = [
 export const seededNodes: any[] = [
   // ── Floor 1: Emergency & Admissions ──────────────────────────────────────
   {
-    id: "661f00000000000000000003",
-    floorId: SEEDED_FLOOR_ID,
-    position: { x: 380, y: 250 },
-    kind: "point",
-  },
-  {
     id: "661f00000000000000000004",
     floorId: SEEDED_FLOOR_ID,
-    position: { x: 150, y: 250 },
+    position: { x: 120, y: 250 },
     kind: "point",
   },
   {
@@ -109,25 +103,25 @@ export const seededNodes: any[] = [
   {
     id: "661f00000000000000000012",
     floorId: SEEDED_FLOOR_ID,
-    position: { x: 130, y: 350 },
+    position: { x: 180, y: 250 },
     kind: "point",
   },
   {
     id: "661f00000000000000000013",
     floorId: SEEDED_FLOOR_ID,
-    position: { x: 285, y: 350 },
+    position: { x: 240, y: 250 },
     kind: "point",
   },
   {
     id: "661f00000000000000000014",
     floorId: SEEDED_FLOOR_ID,
-    position: { x: 440, y: 350 },
+    position: { x: 400, y: 250 },
     kind: "point",
   },
   {
     id: "661f00000000000000000015",
     floorId: SEEDED_FLOOR_ID,
-    position: { x: 630, y: 350 },
+    position: { x: 500, y: 250 },
     kind: "point",
   },
   // Floor 1: tea places
@@ -186,19 +180,19 @@ export const seededNodes: any[] = [
   {
     id: "661f00000000000000000024",
     floorId: SEEDED_FLOOR2_ID,
-    position: { x: 200, y: 210 },
+    position: { x: 80, y: 210 },
     kind: "point",
   },
   {
     id: "661f00000000000000000025",
     floorId: SEEDED_FLOOR2_ID,
-    position: { x: 400, y: 210 },
+    position: { x: 330, y: 210 },
     kind: "point",
   },
   {
     id: "661f00000000000000000026",
     floorId: SEEDED_FLOOR2_ID,
-    position: { x: 630, y: 210 },
+    position: { x: 570, y: 210 },
     kind: "point",
   },
   {
@@ -230,7 +224,7 @@ export const seededNodes: any[] = [
   {
     id: "661f00000000000000000033",
     floorId: SEEDED_FLOOR3_ID,
-    position: { x: 200, y: 170 },
+    position: { x: 160, y: 170 },
     kind: "point",
   },
   {
@@ -242,7 +236,7 @@ export const seededNodes: any[] = [
   {
     id: "661f00000000000000000035",
     floorId: SEEDED_FLOOR3_ID,
-    position: { x: 660, y: 170 },
+    position: { x: 530, y: 170 },
     kind: "point",
   },
   {
@@ -259,109 +253,60 @@ export const seededNodes: any[] = [
   },
 ];
 
+// distanceMeters is computed in seed-db.ts from node positions × metersPerPixel.
+const edge = (id: string, floorId: string, fromNodeId: string, toNodeId: string) => ({
+  id,
+  kind: "walk" as const,
+  floorId,
+  fromNodeId,
+  toNodeId,
+});
+
+const F1 = SEEDED_FLOOR_ID;
+const F2 = SEEDED_FLOOR2_ID;
+const F3 = SEEDED_FLOOR3_ID;
+
 export const seededEdges: any[] = [
-  // Floor 1
-  {
-    id: "661f00000000000000000101",
-    kind: "walk",
-    floorId: SEEDED_FLOOR_ID,
-    fromNodeId: "661f00000000000000000004",
-    toNodeId: "661f00000000000000000005",
-    distanceMeters: 6.5,
-  },
-  {
-    id: "661f00000000000000000102",
-    kind: "walk",
-    floorId: SEEDED_FLOOR_ID,
-    fromNodeId: "661f00000000000000000005",
-    toNodeId: "661f00000000000000000006",
-    distanceMeters: 7.7,
-  },
-  // Floor 1 portal connections
-  {
-    id: "661f00000000000000000131",
-    kind: "walk",
-    floorId: SEEDED_FLOOR_ID,
-    fromNodeId: "661f00000000000000000017", // elevator
-    toNodeId: "661f00000000000000000004",   // hallway near Room 101
-    distanceMeters: 2.6,
-  },
-  {
-    id: "661f00000000000000000132",
-    kind: "walk",
-    floorId: SEEDED_FLOOR_ID,
-    fromNodeId: "661f00000000000000000016", // stairs
-    toNodeId: "661f00000000000000000006",   // hallway near Waiting Area
-    distanceMeters: 2.6,
-  },
-  // Floor 2
-  {
-    id: "661f00000000000000000111",
-    kind: "walk",
-    floorId: SEEDED_FLOOR2_ID,
-    fromNodeId: "661f00000000000000000024",
-    toNodeId: "661f00000000000000000025",
-    distanceMeters: 6.0,
-  },
-  {
-    id: "661f00000000000000000112",
-    kind: "walk",
-    floorId: SEEDED_FLOOR2_ID,
-    fromNodeId: "661f00000000000000000025",
-    toNodeId: "661f00000000000000000026",
-    distanceMeters: 6.5,
-  },
-  // Floor 2 portal connections
-  {
-    id: "661f00000000000000000133",
-    kind: "walk",
-    floorId: SEEDED_FLOOR2_ID,
-    fromNodeId: "661f00000000000000000028", // elevator
-    toNodeId: "661f00000000000000000024",   // hallway left
-    distanceMeters: 4.0,
-  },
-  {
-    id: "661f00000000000000000134",
-    kind: "walk",
-    floorId: SEEDED_FLOOR2_ID,
-    fromNodeId: "661f00000000000000000027", // stairs
-    toNodeId: "661f00000000000000000026",   // hallway right
-    distanceMeters: 3.1,
-  },
-  // Floor 3
-  {
-    id: "661f00000000000000000121",
-    kind: "walk",
-    floorId: SEEDED_FLOOR3_ID,
-    fromNodeId: "661f00000000000000000033",
-    toNodeId: "661f00000000000000000034",
-    distanceMeters: 7.5,
-  },
-  {
-    id: "661f00000000000000000122",
-    kind: "walk",
-    floorId: SEEDED_FLOOR3_ID,
-    fromNodeId: "661f00000000000000000034",
-    toNodeId: "661f00000000000000000035",
-    distanceMeters: 6.0,
-  },
-  // Floor 3 portal connections
-  {
-    id: "661f00000000000000000135",
-    kind: "walk",
-    floorId: SEEDED_FLOOR3_ID,
-    fromNodeId: "661f00000000000000000037", // elevator
-    toNodeId: "661f00000000000000000033",   // hallway left
-    distanceMeters: 4.0,
-  },
-  {
-    id: "661f00000000000000000136",
-    kind: "walk",
-    floorId: SEEDED_FLOOR3_ID,
-    fromNodeId: "661f00000000000000000036", // stairs
-    toNodeId: "661f00000000000000000035",   // hallway right
-    distanceMeters: 2.6,
-  },
+  // ── Floor 1 ──────────────────────────────────────────────────────────────
+  // Main hallway corridor at y=250 (elevator → junctions → stairs).
+  edge("661f00000000000000000101", F1, "661f00000000000000000017", "661f00000000000000000004"), // elevator → Emergency jct
+  edge("661f00000000000000000102", F1, "661f00000000000000000004", "661f00000000000000000012"),
+  edge("661f00000000000000000103", F1, "661f00000000000000000012", "661f00000000000000000013"),
+  edge("661f00000000000000000104", F1, "661f00000000000000000013", "661f00000000000000000005"),
+  edge("661f00000000000000000105", F1, "661f00000000000000000005", "661f00000000000000000014"),
+  edge("661f00000000000000000106", F1, "661f00000000000000000014", "661f00000000000000000015"),
+  edge("661f00000000000000000107", F1, "661f00000000000000000015", "661f00000000000000000006"),
+  edge("661f00000000000000000108", F1, "661f00000000000000000006", "661f00000000000000000016"), // Waiting jct → stairs
+  // Each room reaches the corridor with a straight door-drop (no room crossings).
+  edge("661f00000000000000000141", F1, "661f00000000000000000004", "661f00000000000000000007"), // Emergency Entry
+  edge("661f00000000000000000142", F1, "661f00000000000000000013", "661f00000000000000000008"), // Triage
+  edge("661f00000000000000000143", F1, "661f00000000000000000005", "661f00000000000000000009"), // Reception
+  edge("661f00000000000000000144", F1, "661f00000000000000000015", "661f00000000000000000010"), // Admissions
+  edge("661f00000000000000000145", F1, "661f00000000000000000006", "661f00000000000000000011"), // Waiting Area
+  edge("661f00000000000000000146", F1, "661f00000000000000000012", "661f00000000000000000040"), // Tea & Coffee Corner
+  edge("661f00000000000000000147", F1, "661f00000000000000000014", "661f00000000000000000041"), // Cafeteria
+
+  // ── Floor 2 ──────────────────────────────────────────────────────────────
+  // Hallway corridor at y=210 (elevator → junctions → stairs).
+  edge("661f00000000000000000111", F2, "661f00000000000000000028", "661f00000000000000000024"), // elevator → Radiology jct
+  edge("661f00000000000000000112", F2, "661f00000000000000000024", "661f00000000000000000025"),
+  edge("661f00000000000000000113", F2, "661f00000000000000000025", "661f00000000000000000026"),
+  edge("661f00000000000000000114", F2, "661f00000000000000000026", "661f00000000000000000027"), // ICU jct → stairs
+  // Room door-drops.
+  edge("661f00000000000000000161", F2, "661f00000000000000000024", "661f00000000000000000021"), // Radiology
+  edge("661f00000000000000000162", F2, "661f00000000000000000025", "661f00000000000000000022"), // Laboratory
+  edge("661f00000000000000000163", F2, "661f00000000000000000026", "661f00000000000000000023"), // ICU
+
+  // ── Floor 3 ──────────────────────────────────────────────────────────────
+  // Hallway corridor at y=170 (elevator → junctions → stairs).
+  edge("661f00000000000000000121", F3, "661f00000000000000000037", "661f00000000000000000033"), // elevator → OT jct
+  edge("661f00000000000000000122", F3, "661f00000000000000000033", "661f00000000000000000034"),
+  edge("661f00000000000000000123", F3, "661f00000000000000000034", "661f00000000000000000035"),
+  edge("661f00000000000000000124", F3, "661f00000000000000000035", "661f00000000000000000036"), // Pharmacy jct → stairs
+  // Room door-drops.
+  edge("661f00000000000000000171", F3, "661f00000000000000000033", "661f00000000000000000031"), // Operating Theater
+  edge("661f00000000000000000172", F3, "661f00000000000000000035", "661f00000000000000000032"), // Pharmacy
+  edge("661f00000000000000000173", F3, "661f00000000000000000034", "661f00000000000000000042"), // Tea Garden
 ];
 
 export const seededPois: any[] = [

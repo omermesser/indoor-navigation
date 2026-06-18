@@ -15,6 +15,7 @@ interface SkiaMapCanvasProps {
   rotation?: number;
   route?: NavigationRoute | null;
   pinPlace?: { id: string; kind: "room" | "poi"; nodeId?: string } | null;
+  startPin?: { id: string; kind: "room" | "poi"; nodeId?: string } | null;
 }
 
 type Position = { x: number; y: number };
@@ -141,6 +142,21 @@ function fitRoomLabel(
   return null;
 }
 
+// Classic teardrop navigation pin whose tip sits exactly on (x, y).
+function MapPin({ x, y, color }: { x: number; y: number; color: string }) {
+  const r = 9;
+  const bulbCy = y - r * 1.6;
+  const baseY = bulbCy + r * 0.25;
+  const triangle = `M ${x} ${y} L ${x - r * 0.72} ${baseY} L ${x + r * 0.72} ${baseY} Z`;
+  return (
+    <>
+      <Path path={triangle} color={color} />
+      <Circle cx={x} cy={bulbCy} r={r} color={color} />
+      <Circle cx={x} cy={bulbCy} r={r * 0.42} color="#ffffff" />
+    </>
+  );
+}
+
 export default function SkiaMapCanvas({
   width,
   height,
@@ -153,8 +169,9 @@ export default function SkiaMapCanvas({
   rotation = 0,
   route = null,
   pinPlace = null,
+  startPin = null,
 }: SkiaMapCanvasProps) {
-  const { transform, roomLabels, floorBoundary, hasContent, nodeLookup, routePositions, routePathString, portalMarkers, pinCircle } =
+  const { transform, roomLabels, floorBoundary, hasContent, routePathString, portalMarkers, startCenter, endCenter } =
     useMemo(() => {
       const nodes = floorMap?.nodes ?? [];
       const roomPoints = (floorMap?.rooms ?? []).flatMap(
@@ -177,7 +194,8 @@ export default function SkiaMapCanvas({
           routePositions: [] as Position[],
           routePathString: null as string | null,
           portalMarkers: [] as { id: string; position: Position; portalKind: string }[],
-          pinCircle: null as { cx: number; cy: number; r: number } | null,
+          startCenter: null as Position | null,
+          endCenter: null as Position | null,
         };
       }
 
@@ -349,34 +367,37 @@ export default function SkiaMapCanvas({
           return [{ id: node.id, position: pos, portalKind: node.data.portalKind }];
         });
 
-      let pinCircle: { cx: number; cy: number; r: number } | null = null;
-      if (pinPlace) {
-        if (pinPlace.kind === "room") {
-          const room = (floorMap?.rooms ?? []).find((r) => r.id === pinPlace.id);
+      const centerFor = (
+        pin: { id: string; kind: "room" | "poi"; nodeId?: string } | null,
+      ): Position | null => {
+        if (!pin) return null;
+        if (pin.kind === "room") {
+          const room = (floorMap?.rooms ?? []).find((r) => r.id === pin.id);
           const outline = room?.outline ?? [];
           if (outline.length > 0) {
             const pts = outline.map(transform);
             const xs = pts.map((p) => p.x);
             const ys = pts.map((p) => p.y);
-            const minLx = Math.min(...xs);
-            const maxLx = Math.max(...xs);
-            const minLy = Math.min(...ys);
-            const maxLy = Math.max(...ys);
-            const w = maxLx - minLx;
-            const h = maxLy - minLy;
-            pinCircle = {
-              cx: (minLx + maxLx) / 2,
-              cy: (minLy + maxLy) / 2,
-              r: Math.min(w, h) / 2 + 4,
+            return {
+              x: (Math.min(...xs) + Math.max(...xs)) / 2,
+              y: (Math.min(...ys) + Math.max(...ys)) / 2,
             };
           }
-        } else if (pinPlace.kind === "poi" && pinPlace.nodeId) {
-          const pos = nodeLookup.get(pinPlace.nodeId);
-          if (pos) {
-            pinCircle = { cx: pos.x, cy: pos.y, r: 12 };
-          }
+          return null;
         }
-      }
+        if (pin.kind === "poi" && pin.nodeId) {
+          return nodeLookup.get(pin.nodeId) ?? null;
+        }
+        return null;
+      };
+
+      // Green start marker = route origin when routed, else the chosen start.
+      // Red end marker = route destination when routed, else the chosen place.
+      const startCenter = routePositions[0] ?? centerFor(startPin);
+      const endCenter =
+        routePositions.length >= 2
+          ? routePositions[routePositions.length - 1]
+          : centerFor(pinPlace);
 
       return {
         transform,
@@ -387,7 +408,8 @@ export default function SkiaMapCanvas({
         routePositions,
         routePathString,
         portalMarkers,
-        pinCircle,
+        startCenter,
+        endCenter,
       };
     }, [
       contentHeight,
@@ -401,6 +423,7 @@ export default function SkiaMapCanvas({
       width,
       zoom,
       pinPlace,
+      startPin,
     ]);
 
   return (
@@ -465,28 +488,12 @@ export default function SkiaMapCanvas({
           />
         ) : null}
 
-        {routePositions.length >= 1 ? (
-          <Circle cx={routePositions[0].x} cy={routePositions[0].y} r={7} color="#16a34a" />
+        {startCenter ? (
+          <MapPin x={startCenter.x} y={startCenter.y} color="#16a34a" />
         ) : null}
 
-        {routePositions.length >= 2 ? (
-          <Circle
-            cx={routePositions[routePositions.length - 1].x}
-            cy={routePositions[routePositions.length - 1].y}
-            r={7}
-            color="#dc2626"
-          />
-        ) : null}
-
-        {pinCircle ? (
-          <Circle
-            cx={pinCircle.cx}
-            cy={pinCircle.cy}
-            r={pinCircle.r}
-            color="#ef4444"
-            style="stroke"
-            strokeWidth={3}
-          />
+        {endCenter ? (
+          <MapPin x={endCenter.x} y={endCenter.y} color="#dc2626" />
         ) : null}
 
         {floorBoundary.map((point, index) => {

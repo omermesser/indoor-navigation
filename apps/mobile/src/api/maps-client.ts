@@ -5,14 +5,8 @@ import type {
   FloorsResponse,
   SearchResponse,
 } from "@indoor/map-types";
-import { Platform } from "react-native";
 
-const defaultBaseUrl =
-  Platform.OS === "android"
-    ? "http://192.168.1.3:3001"
-    : "http://localhost:3001";
-
-const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? defaultBaseUrl;
+const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? "http://localhost:3001";
 
 class ApiRequestError extends Error {
   constructor(message: string) {
