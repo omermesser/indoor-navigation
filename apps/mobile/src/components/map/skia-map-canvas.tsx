@@ -1,57 +1,60 @@
 import type { FloorMap, NavigationRoute, PortalNode } from "@indoor/map-types";
-import { Canvas, Circle, Line, Path, Rect } from "@shopify/react-native-skia";
-import { useMemo } from "react";
+import { Canvas, Circle, Group, Line, Path, Rect } from "@shopify/react-native-skia";
+import { type ReactNode, useMemo } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useDerivedValue,
+  type SharedValue,
+} from "react-native-reanimated";
+
+export interface MapTransform {
+  scale: SharedValue<number>;
+  angle: SharedValue<number>;
+  tx: SharedValue<number>;
+  ty: SharedValue<number>;
+}
+
+interface PinTarget {
+  id: string;
+  kind: "room" | "poi";
+  nodeId?: string;
+}
 
 interface SkiaMapCanvasProps {
   width: number;
   height: number;
-  contentWidth?: number;
-  contentHeight?: number;
-  fitWidth?: number;
-  fitHeight?: number;
   floorMap: FloorMap | null;
-  zoom?: number;
-  rotation?: number;
+  /** Source(floor-px) → screen transform, as reanimated shared values. */
+  transform: MapTransform;
+  /**
+   * Initial fit scale. Skia stroke/pin sizes are divided by it so they read well
+   * at the default zoom while still scaling with the map.
+   */
+  baseScale: number;
   route?: NavigationRoute | null;
-  pinPlace?: { id: string; kind: "room" | "poi"; nodeId?: string } | null;
+  pinPlace?: PinTarget | null;
+  startPin?: PinTarget | null;
 }
 
 type Position = { x: number; y: number };
-type LabelFrame = { x: number; y: number; width: number; height: number };
 type RoomLabel = {
   id: string;
+  cx: number;
+  cy: number;
   text: string;
-  frame: LabelFrame;
-  fontSize: number;
-  lineHeight: number;
   lineCount: number;
+  height: number;
 };
-type FloorBoundary = Position[];
 
-const PADDING = 18;
-const ROOM_LABEL_FONT_SIZE = 11;
-const ROOM_LABEL_MIN_FONT_SIZE = 6;
-const ROOM_LABEL_FONT_STEP = 0.25;
-const ROOM_LABEL_CHAR_WIDTH_FACTOR = 0.63;
-const ROOM_LABEL_HORIZONTAL_INSET = 18;
-const ROOM_LABEL_VERTICAL_INSET = 10;
-
-function rotatePointAroundCenter(
-  point: Position,
-  center: Position,
-  angleRadians: number,
-): Position {
-  const cos = Math.cos(angleRadians);
-  const sin = Math.sin(angleRadians);
-  const dx = point.x - center.x;
-  const dy = point.y - center.y;
-
-  return {
-    x: center.x + dx * cos - dy * sin,
-    y: center.y + dx * sin + dy * cos,
-  };
-}
+// Room labels are drawn at a constant on-screen size (readable, upright).
+const ROOM_LABEL_FONT = 12;
+const ROOM_LABEL_LINE_HEIGHT = 15;
+const ROOM_LABEL_CHAR_WIDTH_FACTOR = 0.6;
+const ROOM_LABEL_MAX_WIDTH = 132;
+const ROOM_LABEL_MAX_LINES = 3;
+const PORTAL_SIZE = 28;
+const PORTAL_ICON = 18;
 
 function buildWrappedLines(
   words: string[],
@@ -87,479 +90,337 @@ function buildWrappedLines(
   return lines;
 }
 
-function fitRoomLabel(
-  name: string,
-  frameWidth: number,
-  frameHeight: number,
-  zoom: number,
-): Omit<RoomLabel, "id" | "frame"> | null {
-  const normalized = name.trim().replace(/\s+/g, " ");
+// Classic teardrop navigation pin whose tip sits exactly on (x, y).
+function MapPin({
+  x,
+  y,
+  color,
+  r,
+}: {
+  x: number;
+  y: number;
+  color: string;
+  r: number;
+}) {
+  const bulbCy = y - r * 1.6;
+  const baseY = bulbCy + r * 0.25;
+  const triangle = `M ${x} ${y} L ${x - r * 0.72} ${baseY} L ${x + r * 0.72} ${baseY} Z`;
+  return (
+    <>
+      <Path path={triangle} color={color} />
+      <Circle cx={x} cy={bulbCy} r={r} color={color} />
+      <Circle cx={x} cy={bulbCy} r={r * 0.42} color="#ffffff" />
+    </>
+  );
+}
 
-  if (!normalized) {
-    return null;
-  }
-
-  const words = normalized.split(" ");
-
-  const maxFontSize = ROOM_LABEL_FONT_SIZE * zoom;
-  const minFontSize = Math.max(4, ROOM_LABEL_MIN_FONT_SIZE * zoom);
-  const fontStep = Math.max(0.1, ROOM_LABEL_FONT_STEP * zoom);
-
-  for (
-    let fontSize = maxFontSize;
-    fontSize >= minFontSize;
-    fontSize -= fontStep
-  ) {
-    const lineHeight = Math.max(9, Math.round(fontSize * 1.22));
-    const maxLines = Math.max(
-      1,
-      Math.floor(
-        Math.max(frameHeight - ROOM_LABEL_VERTICAL_INSET, 1) / lineHeight,
-      ),
-    );
-    const maxCharsPerLine = Math.max(
-      1,
-      Math.floor(
-        Math.max(frameWidth - ROOM_LABEL_HORIZONTAL_INSET, 1) /
-          (fontSize * ROOM_LABEL_CHAR_WIDTH_FACTOR),
-      ),
-    );
-    const lines = buildWrappedLines(words, maxCharsPerLine);
-
-    if (!lines || lines.length > maxLines) {
-      continue;
-    }
-
+// Positions a child at the transformed screen point of a source anchor, but
+// applies translate ONLY — so text/icons stay upright and constant-size while
+// the map rotates and zooms underneath them.
+function UprightMarker({
+  transform,
+  ax,
+  ay,
+  width,
+  height,
+  children,
+}: {
+  transform: MapTransform;
+  ax: number;
+  ay: number;
+  width: number;
+  height: number;
+  children: ReactNode;
+}) {
+  const { scale, angle, tx, ty } = transform;
+  const style = useAnimatedStyle(() => {
+    const cos = Math.cos(angle.value);
+    const sin = Math.sin(angle.value);
+    const sx = scale.value * (cos * ax - sin * ay) + tx.value;
+    const sy = scale.value * (sin * ax + cos * ay) + ty.value;
     return {
-      text: lines.join("\n"),
-      fontSize,
-      lineHeight,
-      lineCount: lines.length,
+      transform: [
+        { translateX: sx - width / 2 },
+        { translateY: sy - height / 2 },
+      ],
     };
-  }
-
-  return null;
+  });
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.marker, { width, height }, style]}
+    >
+      {children}
+    </Animated.View>
+  );
 }
 
 export default function SkiaMapCanvas({
   width,
   height,
-  contentWidth,
-  contentHeight,
-  fitWidth,
-  fitHeight,
   floorMap,
-  zoom = 1,
-  rotation = 0,
+  transform,
+  baseScale,
   route = null,
   pinPlace = null,
+  startPin = null,
 }: SkiaMapCanvasProps) {
-  const { transform, roomLabels, floorBoundary, hasContent, nodeLookup, routePositions, routePathString, portalMarkers, pinCircle } =
+  const { scale, angle, tx, ty } = transform;
+
+  // Whole-scene transform for map geometry (UI thread, no React re-render).
+  const groupTransform = useDerivedValue(() => [
+    { translateX: tx.value },
+    { translateY: ty.value },
+    { rotate: angle.value },
+    { scale: scale.value },
+  ]);
+  // Cancels the scene rotation for the nav pins so they keep pointing down.
+  const counterRotate = useDerivedValue(() => [{ rotate: -angle.value }]);
+
+  // Inverse of the base fit scale: Skia sizes authored in screen px look right
+  // at the initial zoom and then scale with the map.
+  const k = baseScale > 0 ? 1 / baseScale : 1;
+
+  const { roomLabels, hasContent, routePathString, portalMarkers, startCenter, endCenter, boundary } =
     useMemo(() => {
       const nodes = floorMap?.nodes ?? [];
-      const roomPoints = (floorMap?.rooms ?? []).flatMap(
-        (room) => room.outline ?? [],
-      );
-      const wallPoints = (floorMap?.walls ?? []).flatMap((wall) => wall.points);
-      const graphPoints = nodes.map((node) => ({
-        x: node.position.x,
-        y: node.position.y,
-      }));
-      const allPoints = [...graphPoints, ...roomPoints, ...wallPoints];
+      const rooms = floorMap?.rooms ?? [];
+      const walls = floorMap?.walls ?? [];
 
-      if (allPoints.length === 0) {
+      if (nodes.length === 0 && rooms.length === 0 && walls.length === 0) {
         return {
-          transform: (position: Position): Position => position,
           roomLabels: [] as RoomLabel[],
-          floorBoundary: [] as FloorBoundary,
           hasContent: false,
-          nodeLookup: new Map<string, Position>(),
-          routePositions: [] as Position[],
           routePathString: null as string | null,
           portalMarkers: [] as { id: string; position: Position; portalKind: string }[],
-          pinCircle: null as { cx: number; cy: number; r: number } | null,
+          startCenter: null as Position | null,
+          endCenter: null as Position | null,
+          boundary: null as Position[] | null,
         };
       }
 
-      const xs = allPoints.map((point) => point.x);
-      const ys = allPoints.map((point) => point.y);
+      const nodeLookup = new Map(nodes.map((n) => [n.id, n.position]));
+
+      const routePositions = (route?.nodeIds ?? [])
+        .map((id) => nodeLookup.get(id))
+        .filter((p): p is Position => p !== undefined);
+      const routePathString =
+        routePositions.length >= 2
+          ? routePositions
+              .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`)
+              .join(" ")
+          : null;
+
+      const portalMarkers = nodes
+        .filter((n): n is PortalNode => n.kind === "portal")
+        .map((n) => ({ id: n.id, position: n.position, portalKind: n.data.portalKind }));
+
+      const centerFor = (pin: PinTarget | null): Position | null => {
+        if (!pin) return null;
+        if (pin.kind === "room") {
+          const room = rooms.find((r) => r.id === pin.id);
+          const outline = room?.outline ?? [];
+          if (outline.length > 0) {
+            const xs = outline.map((p) => p.x);
+            const ys = outline.map((p) => p.y);
+            return {
+              x: (Math.min(...xs) + Math.max(...xs)) / 2,
+              y: (Math.min(...ys) + Math.max(...ys)) / 2,
+            };
+          }
+          return null;
+        }
+        if (pin.kind === "poi" && pin.nodeId) return nodeLookup.get(pin.nodeId) ?? null;
+        return null;
+      };
+      const startCenter = routePositions[0] ?? centerFor(startPin);
+      const endCenter =
+        routePositions.length >= 2
+          ? routePositions[routePositions.length - 1]
+          : centerFor(pinPlace);
+
+      const maxChars = Math.max(
+        4,
+        Math.floor((ROOM_LABEL_MAX_WIDTH - 12) / (ROOM_LABEL_FONT * ROOM_LABEL_CHAR_WIDTH_FACTOR)),
+      );
+      const roomLabels = rooms
+        .map((room): RoomLabel | null => {
+          const outline = room.outline ?? [];
+          if (!room.name || outline.length < 3) return null;
+          const xs = outline.map((p) => p.x);
+          const ys = outline.map((p) => p.y);
+          const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+          const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+          const normalized = room.name.trim().replace(/\s+/g, " ");
+          let lines = buildWrappedLines(normalized.split(" "), maxChars) ?? [normalized];
+          if (lines.length > ROOM_LABEL_MAX_LINES) lines = lines.slice(0, ROOM_LABEL_MAX_LINES);
+          return {
+            id: room.id,
+            cx,
+            cy,
+            text: lines.join("\n"),
+            lineCount: lines.length,
+            height: lines.length * ROOM_LABEL_LINE_HEIGHT + 6,
+          };
+        })
+        .filter((label): label is RoomLabel => label !== null);
+
+      const allPoints: Position[] = [
+        ...nodes.map((n) => n.position),
+        ...rooms.flatMap((r) => r.outline ?? []),
+        ...walls.flatMap((w) => w.points),
+      ];
+      const xs = allPoints.map((p) => p.x);
+      const ys = allPoints.map((p) => p.y);
       const minX = Math.min(...xs);
       const maxX = Math.max(...xs);
       const minY = Math.min(...ys);
       const maxY = Math.max(...ys);
-
-      const mapWidthExtent = Math.max(maxX - minX, 1);
-      const mapHeightExtent = Math.max(maxY - minY, 1);
-      const shouldRotateToPortrait = mapWidthExtent > mapHeightExtent;
-      const projectedWidth = shouldRotateToPortrait
-        ? mapHeightExtent
-        : mapWidthExtent;
-      const projectedHeight = shouldRotateToPortrait
-        ? mapWidthExtent
-        : mapHeightExtent;
-      const frameWidth = Math.max(contentWidth ?? width, 1);
-      const frameHeight = Math.max(contentHeight ?? height, 1);
-      const targetWidth = fitWidth ?? width;
-      const targetHeight = fitHeight ?? height;
-      const availableWidth = Math.max(targetWidth - PADDING * 2, 1);
-      const availableHeight = Math.max(targetHeight - PADDING * 2, 1);
-      const scale = Math.min(
-        availableWidth / projectedWidth,
-        availableHeight / projectedHeight,
-      );
-      const effectiveScale = scale * zoom;
-      const offsetX = (frameWidth - projectedWidth * effectiveScale) / 2;
-      const offsetY = (frameHeight - projectedHeight * effectiveScale) / 2;
-      const contentCenter = {
-        x: offsetX + (projectedWidth * effectiveScale) / 2,
-        y: offsetY + (projectedHeight * effectiveScale) / 2,
-      };
-
-      const rawTransform = (position: Position): Position => {
-        const normalizedX = position.x - minX;
-        const normalizedY = position.y - minY;
-        let x: number;
-        let y: number;
-
-        if (shouldRotateToPortrait) {
-          x = offsetX + normalizedY * effectiveScale;
-          y = offsetY + (mapWidthExtent - normalizedX) * effectiveScale;
-        } else {
-          x = offsetX + normalizedX * effectiveScale;
-          y = offsetY + normalizedY * effectiveScale;
-        }
-
-        return rotation === 0
-          ? { x, y }
-          : rotatePointAroundCenter({ x, y }, contentCenter, rotation);
-      };
-
-      const rotatedBoundsPoints = [
+      const boundary: Position[] = [
         { x: minX, y: minY },
         { x: maxX, y: minY },
         { x: maxX, y: maxY },
         { x: minX, y: maxY },
-        ...roomPoints,
-        ...wallPoints,
-        ...graphPoints,
-      ].map(rawTransform);
-
-      const rotatedXs = rotatedBoundsPoints.map((point) => point.x);
-      const rotatedYs = rotatedBoundsPoints.map((point) => point.y);
-      const minRotatedX = Math.min(...rotatedXs);
-      const minRotatedY = Math.min(...rotatedYs);
-      const maxRotatedX = Math.max(...rotatedXs);
-      const maxRotatedY = Math.max(...rotatedYs);
-      const rotatedWidth = Math.max(maxRotatedX - minRotatedX, 1);
-      const rotatedHeight = Math.max(maxRotatedY - minRotatedY, 1);
-      const layoutShift = {
-        x: (width - rotatedWidth) / 2 - minRotatedX,
-        y: (height - rotatedHeight) / 2 - minRotatedY,
-      };
-
-      const transform = (position: Position): Position => {
-        const transformed = rawTransform(position);
-
-        return {
-          x: transformed.x + layoutShift.x,
-          y: transformed.y + layoutShift.y,
-        };
-      };
-
-      const roomLabels = (floorMap?.rooms ?? [])
-        .map((room) => {
-          const outline = room.outline ?? [];
-
-          if (!room.name || outline.length < 3) {
-            return null;
-          }
-
-          const transformedOutline = outline.map(transform);
-          const labelXs = transformedOutline.map((point) => point.x);
-          const labelYs = transformedOutline.map((point) => point.y);
-          const minLabelX = Math.min(...labelXs);
-          const maxLabelX = Math.max(...labelXs);
-          const minLabelY = Math.min(...labelYs);
-          const maxLabelY = Math.max(...labelYs);
-          const inset = 4;
-          const labelWidth = Math.max(maxLabelX - minLabelX - inset * 2, 0);
-          const labelHeight = Math.max(maxLabelY - minLabelY - inset * 2, 0);
-
-          if (labelWidth < 12 || labelHeight < 10) {
-            return null;
-          }
-
-          const fittedLabel = fitRoomLabel(
-            room.name,
-            labelWidth,
-            labelHeight,
-            zoom,
-          );
-
-          if (!fittedLabel) {
-            return null;
-          }
-
-          return {
-            id: room.id,
-            text: fittedLabel.text,
-            frame: {
-              x: minLabelX + inset,
-              y: minLabelY + inset,
-              width: labelWidth,
-              height: labelHeight,
-            },
-            fontSize: fittedLabel.fontSize,
-            lineHeight: fittedLabel.lineHeight,
-            lineCount: fittedLabel.lineCount,
-          };
-        })
-        .filter((label): label is RoomLabel => Boolean(label));
-
-      const floorBoundary = [
-        transform({ x: minX, y: minY }),
-        transform({ x: maxX, y: minY }),
-        transform({ x: maxX, y: maxY }),
-        transform({ x: minX, y: maxY }),
       ];
 
-      const nodeLookup = new Map(
-        nodes.map((node) => [
-          node.id,
-          transform({ x: node.position.x, y: node.position.y }),
-        ]),
-      );
+      return { roomLabels, hasContent: true, routePathString, portalMarkers, startCenter, endCenter, boundary };
+    }, [floorMap, route, pinPlace, startPin]);
 
-      const routePositions = (route?.nodeIds ?? [])
-        .map((id) => nodeLookup.get(id))
-        .filter((pos): pos is Position => pos !== undefined);
-
-      const routePathString =
-        routePositions.length >= 2
-          ? routePositions
-              .map((pos, i) => `${i === 0 ? "M" : "L"} ${pos.x} ${pos.y}`)
-              .join(" ")
-          : null;
-
-      const portalMarkers = (floorMap?.nodes ?? [])
-        .filter((node): node is PortalNode => node.kind === "portal")
-        .flatMap((node) => {
-          const pos = nodeLookup.get(node.id);
-          if (!pos) return [];
-          return [{ id: node.id, position: pos, portalKind: node.data.portalKind }];
-        });
-
-      let pinCircle: { cx: number; cy: number; r: number } | null = null;
-      if (pinPlace) {
-        if (pinPlace.kind === "room") {
-          const room = (floorMap?.rooms ?? []).find((r) => r.id === pinPlace.id);
-          const outline = room?.outline ?? [];
-          if (outline.length > 0) {
-            const pts = outline.map(transform);
-            const xs = pts.map((p) => p.x);
-            const ys = pts.map((p) => p.y);
-            const minLx = Math.min(...xs);
-            const maxLx = Math.max(...xs);
-            const minLy = Math.min(...ys);
-            const maxLy = Math.max(...ys);
-            const w = maxLx - minLx;
-            const h = maxLy - minLy;
-            pinCircle = {
-              cx: (minLx + maxLx) / 2,
-              cy: (minLy + maxLy) / 2,
-              r: Math.min(w, h) / 2 + 4,
-            };
-          }
-        } else if (pinPlace.kind === "poi" && pinPlace.nodeId) {
-          const pos = nodeLookup.get(pinPlace.nodeId);
-          if (pos) {
-            pinCircle = { cx: pos.x, cy: pos.y, r: 12 };
-          }
-        }
-      }
-
-      return {
-        transform,
-        roomLabels,
-        floorBoundary,
-        hasContent: true,
-        nodeLookup,
-        routePositions,
-        routePathString,
-        portalMarkers,
-        pinCircle,
-      };
-    }, [
-      contentHeight,
-      contentWidth,
-      fitHeight,
-      fitWidth,
-      floorMap,
-      height,
-      rotation,
-      route,
-      width,
-      zoom,
-      pinPlace,
-    ]);
+  const rooms = floorMap?.rooms ?? [];
+  const walls = floorMap?.walls ?? [];
+  const stroke = 2 * k;
+  const routeStroke = 4 * k;
+  const pinR = 9 * k;
 
   return (
     <View style={[styles.container, { width, height }]}>
       <Canvas style={styles.canvas}>
         <Rect x={0} y={0} width={width} height={height} color="#ffffff" />
+        <Group transform={groupTransform}>
+          {rooms.map((room) => {
+            const outline = room.outline ?? [];
+            if (outline.length < 2) return null;
+            return outline.map((point, index) => {
+              const next = outline[(index + 1) % outline.length];
+              return (
+                <Line
+                  key={`${room.id}-${index}`}
+                  p1={point}
+                  p2={next}
+                  color="#d9e7f7"
+                  style="stroke"
+                  strokeWidth={stroke}
+                />
+              );
+            });
+          })}
 
-        {(floorMap?.rooms ?? []).map((room) => {
-          const outline = room.outline ?? [];
-
-          if (outline.length < 2) {
-            return null;
-          }
-
-          const transformedOutline = outline.map(transform);
-
-          return transformedOutline.map((point, index) => {
-            const nextPoint =
-              transformedOutline[(index + 1) % transformedOutline.length];
-
+          {walls.map((wall) => {
+            if (wall.points.length < 2) return null;
             return (
               <Line
-                key={`${room.id}-${index}`}
-                p1={point}
-                p2={nextPoint}
-                color="#d9e7f7"
+                key={wall.id}
+                p1={wall.points[0]}
+                p2={wall.points[1]}
+                color={wall.isBlocking ? "#223449" : "#89a0ba"}
                 style="stroke"
-                strokeWidth={2}
+                strokeWidth={stroke}
               />
             );
-          });
-        })}
+          })}
 
-        {(floorMap?.walls ?? []).map((wall) => {
-          if (wall.points.length < 2) {
-            return null;
-          }
-
-          const first = transform(wall.points[0]);
-          const second = transform(wall.points[1]);
-
-          return (
-            <Line
-              key={wall.id}
-              p1={first}
-              p2={second}
-              color={wall.isBlocking ? "#223449" : "#89a0ba"}
+          {routePathString !== null ? (
+            <Path
+              path={routePathString}
+              color="#2563eb"
               style="stroke"
-              strokeWidth={2}
+              strokeWidth={routeStroke}
+              strokeCap="round"
+              strokeJoin="round"
             />
-          );
-        })}
+          ) : null}
 
-        {routePathString !== null ? (
-          <Path
-            path={routePathString}
-            color="#2563eb"
-            style="stroke"
-            strokeWidth={4}
-            strokeCap="round"
-            strokeJoin="round"
-          />
-        ) : null}
+          {boundary
+            ? boundary.map((point, index) => {
+                const next = boundary[(index + 1) % boundary.length];
+                return (
+                  <Line
+                    key={`floor-boundary-${index}`}
+                    p1={point}
+                    p2={next}
+                    color="#4e647d"
+                    style="stroke"
+                    strokeWidth={stroke}
+                  />
+                );
+              })
+            : null}
 
-        {routePositions.length >= 1 ? (
-          <Circle cx={routePositions[0].x} cy={routePositions[0].y} r={7} color="#16a34a" />
-        ) : null}
-
-        {routePositions.length >= 2 ? (
-          <Circle
-            cx={routePositions[routePositions.length - 1].x}
-            cy={routePositions[routePositions.length - 1].y}
-            r={7}
-            color="#dc2626"
-          />
-        ) : null}
-
-        {pinCircle ? (
-          <Circle
-            cx={pinCircle.cx}
-            cy={pinCircle.cy}
-            r={pinCircle.r}
-            color="#ef4444"
-            style="stroke"
-            strokeWidth={3}
-          />
-        ) : null}
-
-        {floorBoundary.map((point, index) => {
-          const nextPoint = floorBoundary[(index + 1) % floorBoundary.length];
-
-          return (
-            <Line
-              key={`floor-boundary-${index}`}
-              p1={point}
-              p2={nextPoint}
-              color="#4e647d"
-              style="stroke"
-              strokeWidth={2}
-            />
-          );
-        })}
+          {/* Nav pins ride the scene transform but counter-rotate so they keep
+              pointing down. */}
+          {startCenter ? (
+            <Group origin={startCenter} transform={counterRotate}>
+              <MapPin x={startCenter.x} y={startCenter.y} color="#16a34a" r={pinR} />
+            </Group>
+          ) : null}
+          {endCenter ? (
+            <Group origin={endCenter} transform={counterRotate}>
+              <MapPin x={endCenter.x} y={endCenter.y} color="#dc2626" r={pinR} />
+            </Group>
+          ) : null}
+        </Group>
       </Canvas>
 
+      {/* Upright, constant-size labels & icons positioned on the map. */}
       <View pointerEvents="none" style={styles.labelsLayer}>
         {portalMarkers.map((marker) => (
-          <View
+          <UprightMarker
             key={marker.id}
-            style={[
-              styles.portalMarker,
-              {
-                left: marker.position.x - 14,
-                top: marker.position.y - 14,
-                backgroundColor:
-                  marker.portalKind === "elevator"
-                    ? "#1d4ed8"
-                    : marker.portalKind === "stairs"
-                      ? "#7c3aed"
-                      : "#374151",
-              },
-            ]}
+            transform={transform}
+            ax={marker.position.x}
+            ay={marker.position.y}
+            width={PORTAL_SIZE}
+            height={PORTAL_SIZE}
           >
-            <Image
-              source={
-                marker.portalKind === "elevator"
-                  ? require("../../../assets/images/elevator-icon.png")
-                  : require("../../../assets/images/stairs-icon.png")
-              }
-              style={styles.portalMarkerIcon}
-            />
-          </View>
-        ))}
-
-        {roomLabels.map((label) => (
-          <View
-            key={label.id}
-            style={[
-              styles.roomLabelFrame,
-              {
-                left: label.frame.x,
-                top: label.frame.y,
-                width: label.frame.width,
-                height: label.frame.height,
-              },
-            ]}
-          >
-            <Text
-              numberOfLines={label.lineCount}
+            <View
               style={[
-                styles.roomLabelText,
+                styles.portalMarker,
                 {
-                  fontSize: label.fontSize,
-                  lineHeight: label.lineHeight,
+                  backgroundColor:
+                    marker.portalKind === "elevator"
+                      ? "#1d4ed8"
+                      : marker.portalKind === "stairs"
+                        ? "#7c3aed"
+                        : "#374151",
                 },
               ]}
             >
+              <Image
+                source={
+                  marker.portalKind === "elevator"
+                    ? require("../../../assets/images/elevator-icon.png")
+                    : require("../../../assets/images/stairs-icon.png")
+                }
+                resizeMode="contain"
+                style={styles.portalIcon}
+              />
+            </View>
+          </UprightMarker>
+        ))}
+
+        {roomLabels.map((label) => (
+          <UprightMarker
+            key={label.id}
+            transform={transform}
+            ax={label.cx}
+            ay={label.cy}
+            width={ROOM_LABEL_MAX_WIDTH}
+            height={label.height}
+          >
+            <Text numberOfLines={label.lineCount} style={styles.roomLabelText}>
               {label.text}
             </Text>
-          </View>
+          </UprightMarker>
         ))}
       </View>
 
@@ -579,36 +440,38 @@ const styles = StyleSheet.create({
   labelsLayer: {
     ...StyleSheet.absoluteFillObject,
   },
-  roomLabelFrame: {
+  marker: {
     position: "absolute",
-    justifyContent: "center",
+    left: 0,
+    top: 0,
     alignItems: "center",
-    paddingHorizontal: 3,
+    justifyContent: "center",
   },
   roomLabelText: {
     textAlign: "center",
     fontWeight: "600",
+    fontSize: ROOM_LABEL_FONT,
+    lineHeight: ROOM_LABEL_LINE_HEIGHT,
     color: "#223449",
     backgroundColor: "rgba(255, 255, 255, 0.8)",
     borderRadius: 6,
     paddingHorizontal: 4,
     paddingVertical: 2,
+    overflow: "hidden",
   },
   emptyOverlay: {
     ...StyleSheet.absoluteFillObject,
   },
   portalMarker: {
-    position: "absolute",
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: PORTAL_SIZE,
+    height: PORTAL_SIZE,
+    borderRadius: PORTAL_SIZE / 2,
     alignItems: "center",
     justifyContent: "center",
   },
-  portalMarkerIcon: {
-    width: 18,
-    height: 18,
-    resizeMode: "contain",
+  portalIcon: {
+    width: PORTAL_ICON,
+    height: PORTAL_ICON,
     tintColor: "#ffffff",
   },
 });

@@ -3,6 +3,7 @@ import { BuildingModel } from "../models/building-floor.js";
 import { FloorModel } from "../models/building-floor.js";
 import { NodeModel, PoiModel, QrModel, PortalModel } from "../models/node.js";
 import { EdgeModel, WallModel, RoomModel } from "../models/map-entities.js";
+import { distanceBetween } from "../lib/geometry.js";
 import {
   seededBuildings,
   seededEdges,
@@ -13,6 +14,26 @@ import {
   seededRooms,
   seededWalls,
 } from "./tiny-seed.js";
+
+// Edges are seeded without distances; derive distanceMeters from the two node
+// positions and the floor's scale, mirroring the editor (editor.handlers.ts).
+function edgesWithComputedDistances(): any[] {
+  const positionByNodeId = new Map<string, { x: number; y: number }>(
+    seededNodes.map((node) => [node.id, node.position]),
+  );
+  const metersPerPixelByFloorId = new Map<string, number>(
+    seededFloors.map((floor) => [floor.id, floor.metersPerPixel]),
+  );
+
+  return seededEdges.map((edge) => {
+    const from = positionByNodeId.get(edge.fromNodeId);
+    const to = positionByNodeId.get(edge.toNodeId);
+    const metersPerPixel = metersPerPixelByFloorId.get(edge.floorId) ?? 1;
+    const distanceMeters =
+      from && to ? distanceBetween(from, to) * metersPerPixel : 0;
+    return { ...edge, distanceMeters };
+  });
+}
 
 async function ensureIndexes(): Promise<void> {
   await Promise.all([
@@ -75,7 +96,7 @@ export async function seedTinyMapData(): Promise<void> {
   await upsertMany(FloorModel, seededFloors);
   await clearFloorScopedCollections();
   await upsertMany(NodeModel, seededNodes);
-  await upsertMany(EdgeModel, seededEdges);
+  await upsertMany(EdgeModel, edgesWithComputedDistances());
   await upsertMany(WallModel, seededWalls);
   await upsertMany(RoomModel, seededRooms);
   await upsertMany(PoiModel, seededPois);
