@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -10,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import type { SearchResult } from "@indoor/map-types";
 
 import { IconSymbol } from "@/components/ui/icon-symbol";
@@ -21,31 +20,36 @@ import { useSelectedPlace } from "@/src/context/selected-place-context";
 export default function SearchScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { mode } = useLocalSearchParams<{ mode?: "start" }>();
+  const isStartMode = mode === "start";
   const [query, setQuery] = useState("");
   const { results, status } = useSearch(query);
   const { recents, addRecent } = useRecentSearches();
 
-  const { setPlace } = useSelectedPlace();
-  const [pendingResult, setPendingResult] = useState<SearchResult | null>(null);
+  const { setPlace, setStart } = useSelectedPlace();
 
   const isIdle = query.trim().length < 2;
 
+  // Selecting a result commits immediately (no confirmation) and returns to the
+  // map, which shows the start (green) or destination (red) marker.
   function handleSelect(item: SearchResult) {
-    setPendingResult(item);
+    addRecent(item);
+    if (isStartMode) {
+      setStart(placeFrom(item));
+    } else {
+      setPlace(placeFrom(item));
+    }
+    router.back();
   }
 
-  function handleFindInMap() {
-    if (!pendingResult) return;
-    addRecent(pendingResult);
-    setPlace({
-      id: pendingResult.id,
-      kind: pendingResult.kind,
-      floorId: pendingResult.floorId,
-      nodeId: pendingResult.nodeId,
-      name: pendingResult.name,
-    });
-    setPendingResult(null);
-    router.back();
+  function placeFrom(result: SearchResult) {
+    return {
+      id: result.id,
+      kind: result.kind,
+      floorId: result.floorId,
+      nodeId: result.nodeId,
+      name: result.name,
+    };
   }
 
   return (
@@ -56,7 +60,9 @@ export default function SearchScreen() {
       ]}
     >
       <View style={styles.topRow}>
-        <Text style={styles.title}>Search</Text>
+        <Text style={styles.title}>
+          {isStartMode ? "Choose a starting point" : "Search"}
+        </Text>
         <Pressable hitSlop={8} onPress={() => router.back()}>
           <IconSymbol name="map" size={24} color="#174c8f" />
         </Pressable>
@@ -66,7 +72,7 @@ export default function SearchScreen() {
         <IconSymbol name="magnifyingglass" size={18} color="#9aaec4" />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search"
+          placeholder={isStartMode ? "Search starting point" : "Search"}
           placeholderTextColor="#9aaec4"
           autoFocus
           value={query}
@@ -83,6 +89,7 @@ export default function SearchScreen() {
           <Text style={styles.sectionLabel}>Recents</Text>
           <FlatList
             data={recents}
+            keyboardShouldPersistTaps="handled"
             keyExtractor={(item) => `recent:${item.kind}:${item.id}`}
             renderItem={({ item }) => (
               <ResultRow item={item} onPress={() => handleSelect(item)} />
@@ -98,6 +105,7 @@ export default function SearchScreen() {
       {!isIdle && (status === "success" || status === "error") && (
         <FlatList
           data={results}
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => `${item.kind}:${item.id}`}
           style={styles.listContainer}
           renderItem={({ item }) => (
@@ -108,30 +116,6 @@ export default function SearchScreen() {
           }
         />
       )}
-
-      <Modal
-        visible={pendingResult !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPendingResult(null)}
-      >
-        <Pressable style={styles.modalBackdrop} onPress={() => setPendingResult(null)}>
-          <View style={styles.actionSheet}>
-            <Text style={styles.actionSheetName}>{pendingResult?.name}</Text>
-            <Text style={styles.actionSheetMeta}>
-              {pendingResult?.buildingName} · {pendingResult?.floorName}
-            </Text>
-            <View style={styles.actionSheetDivider} />
-            <Pressable style={styles.actionSheetItemDisabled} disabled>
-              <Text style={styles.actionSheetItemTextDisabled}>Navigate</Text>
-              <Text style={styles.actionSheetComingSoon}>coming soon</Text>
-            </Pressable>
-            <Pressable style={styles.actionSheetItem} onPress={handleFindInMap}>
-              <Text style={styles.actionSheetItemText}>Find in Map</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
     </View>
   );
 }
@@ -234,65 +218,5 @@ const styles = StyleSheet.create({
     textAlign: "center",
     color: "#9aaec4",
     fontSize: 14,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  actionSheet: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    padding: 20,
-    minWidth: 260,
-    gap: 4,
-  },
-  actionSheetName: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: "#15273d",
-  },
-  actionSheetMeta: {
-    fontSize: 13,
-    color: "#6b7f96",
-    marginBottom: 4,
-  },
-  actionSheetDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: "#e2e8f0",
-    marginVertical: 8,
-  },
-  actionSheetItem: {
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    borderRadius: 10,
-    backgroundColor: "#174c8f",
-    alignItems: "center",
-    marginTop: 4,
-  },
-  actionSheetItemText: {
-    color: "#ffffff",
-    fontWeight: "700",
-    fontSize: 15,
-  },
-  actionSheetItemDisabled: {
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    borderRadius: 10,
-    backgroundColor: "#f1f5f9",
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: 8,
-  },
-  actionSheetItemTextDisabled: {
-    color: "#9aaec4",
-    fontWeight: "700",
-    fontSize: 15,
-  },
-  actionSheetComingSoon: {
-    color: "#9aaec4",
-    fontSize: 12,
   },
 });

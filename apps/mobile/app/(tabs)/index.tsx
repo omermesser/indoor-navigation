@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 
@@ -18,68 +18,154 @@ import SkiaMapCanvas from "@/src/components/map/skia-map-canvas";
 import { useMapBootstrap } from "@/src/hooks/use-map-bootstrap";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
-import type { NavigationRoute } from "@indoor/map-types";
-
-const MIN_ZOOM = 0.7;
-const MAX_ZOOM = 2.5;
-const ZOOM_STEP = 0.2;
+import { findRoute } from "@indoor/algorithms";
+import type { FloorMap } from "@indoor/map-types";
 
 const ACTIVE_ZOOM_BUTTON_COLOR = "#174c8f";
 const DISABLED_ZOOM_BUTTON_COLOR = "#9aaec4";
+
+const FIT_PADDING = 18;
+// Comfort band for the initial fit, and the hard zoom limits, in screen px per
+// real-world meter (converted to a scale via metersPerPixel).
+const COMFORT_MIN_PX_PER_M = 14;
+const COMFORT_MAX_PX_PER_M = 55;
+const SCALE_MIN_PX_PER_M = 6;
+const SCALE_MAX_PX_PER_M = 160;
+const ZOOM_BUTTON_FACTOR = 1.3;
+
+type Pt = { x: number; y: number };
+// Source(floor-px) → screen transform: screen = R(angle)·(scale·p) + {tx,ty}.
+type MapView = { scale: number; angle: number; tx: number; ty: number };
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function getRotatedBounds(
-  sourceWidth: number,
-  sourceHeight: number,
-  angleRadians: number,
-): { width: number; height: number } {
-  const absCos = Math.abs(Math.cos(angleRadians));
-  const absSin = Math.abs(Math.sin(angleRadians));
+function floorBounds(
+  map: FloorMap | null,
+): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  if (!map) return null;
+  const pts: Pt[] = [];
+  for (const n of map.nodes) pts.push(n.position);
+  for (const r of map.rooms) if (r.outline) for (const p of r.outline) pts.push(p);
+  for (const w of map.walls) for (const p of w.points) pts.push(p);
+  if (pts.length === 0) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return { minX, minY, maxX, maxY };
+}
 
+function clampScale(scale: number, mpp: number): number {
+  return clamp(scale, SCALE_MIN_PX_PER_M * mpp, SCALE_MAX_PX_PER_M * mpp);
+}
+
+// Keep the floor's center within the viewport so the map can't be lost.
+function clampTranslate(
+  view: MapView,
+  map: FloorMap | null,
+  canvasW: number,
+  canvasH: number,
+): MapView {
+  const b = floorBounds(map);
+  if (!b) return view;
+  const cx = (b.minX + b.maxX) / 2;
+  const cy = (b.minY + b.maxY) / 2;
+  const cos = Math.cos(view.angle);
+  const sin = Math.sin(view.angle);
+  const sx = view.scale * (cos * cx - sin * cy) + view.tx;
+  const sy = view.scale * (sin * cx + cos * cy) + view.ty;
   return {
-    width: Math.ceil(sourceWidth * absCos + sourceHeight * absSin),
-    height: Math.ceil(sourceWidth * absSin + sourceHeight * absCos),
+    ...view,
+    tx: view.tx + (clamp(sx, 0, canvasW) - sx),
+    ty: view.ty + (clamp(sy, 0, canvasH) - sy),
   };
 }
 
-const DUMMY_ROUTE: NavigationRoute = {
-  nodeIds: [
-    "661f00000000000000000007", // Room 101 entry
-    "661f00000000000000000004", // hallway near Room 101
-    "661f00000000000000000005", // hallway middle
-    "661f00000000000000000006", // hallway near Room 105
-    "661f00000000000000000011", // Room 105 entry
-  ],
-};
+// Fit the whole floor to the viewport, clamped to a comfortable real-world scale.
+function computeInitialView(
+  map: FloorMap,
+  canvasW: number,
+  canvasH: number,
+): MapView {
+  const b = floorBounds(map);
+  if (!b || canvasW <= 0 || canvasH <= 0) {
+    return { scale: 1, angle: 0, tx: 0, ty: 0 };
+  }
+  const wSrc = Math.max(b.maxX - b.minX, 1);
+  const hSrc = Math.max(b.maxY - b.minY, 1);
+  const fit = Math.min(
+    (canvasW - 2 * FIT_PADDING) / wSrc,
+    (canvasH - 2 * FIT_PADDING) / hSrc,
+  );
+  const mpp = map.metersPerPixel || 1;
+  const scale = clamp(fit, COMFORT_MIN_PX_PER_M * mpp, COMFORT_MAX_PX_PER_M * mpp);
+  const cx = (b.minX + b.maxX) / 2;
+  const cy = (b.minY + b.maxY) / 2;
+  return {
+    scale,
+    angle: 0,
+    tx: canvasW / 2 - scale * cx,
+    ty: canvasH / 2 - scale * cy,
+  };
+}
+
+// Source-space point to center the view on for a selected place.
+function placeSourcePoint(
+  place: { kind: "room" | "poi"; id: string; nodeId?: string },
+  map: FloorMap,
+): Pt | null {
+  if (place.kind === "poi" && place.nodeId) {
+    const n = map.nodes.find((nn) => nn.id === place.nodeId);
+    return n ? n.position : null;
+  }
+  if (place.kind === "room") {
+    const r = map.rooms.find((rr) => rr.id === place.id);
+    if (r?.outline && r.outline.length > 0) {
+      const xs = r.outline.map((p) => p.x);
+      const ys = r.outline.map((p) => p.y);
+      return {
+        x: (Math.min(...xs) + Math.max(...xs)) / 2,
+        y: (Math.min(...ys) + Math.max(...ys)) / 2,
+      };
+    }
+  }
+  return null;
+}
 
 export default function HomeScreen() {
   const router = useRouter();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { status, errorMessage, floorMap, floors, floor, reload, selectFloor } = useMapBootstrap();
-  const { place, setPlace } = useSelectedPlace();
-  const [zoom, setZoom] = useState(1);
-  const [rotation, setRotation] = useState(0);
+  const { place, setPlace, start, setStart } = useSelectedPlace();
   const [showRoute, setShowRoute] = useState(true);
   const [floorPickerVisible, setFloorPickerVisible] = useState(false);
   const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
-  const mapVerticalScrollRef = useRef<ScrollView>(null);
-  const mapHorizontalScrollRef = useRef<ScrollView>(null);
-  const mapViewportRef = useRef<View>(null);
-  const zoomRef = useRef(1);
-  const rotationRef = useRef(0);
-  const pinchStartZoomRef = useRef(1);
-  const pinchLastZoomRef = useRef(1);
-  const rotateStartRef = useRef(0);
-  const isPinchingRef = useRef(false);
-  const isRotatingRef = useRef(false);
-  const wasScrollableRef = useRef(false);
-  const horizontalOffsetRef = useRef(0);
-  const verticalOffsetRef = useRef(0);
-  const viewportWindowOffsetRef = useRef({ x: 0, y: 0 });
+  const [baseScale, setBaseScale] = useState(1); // initial fit scale (label/marker sizing)
+
+  // Transform shared values (read/written on the UI thread by gestures).
+  const scale = useSharedValue(1);
+  const angle = useSharedValue(0);
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  // Per-gesture deltas + worklet context (kept as shared values so worklets can read them).
+  const prevScale = useSharedValue(1);
+  const prevRot = useSharedValue(0);
+  const prevPanX = useSharedValue(0);
+  const prevPanY = useSharedValue(0);
+  const mppSV = useSharedValue(1);
+  const canvasWSV = useSharedValue(0);
+  const canvasHSV = useSharedValue(0);
+  const floorCx = useSharedValue(0);
+  const floorCy = useSharedValue(0);
 
   const canvasWidth = useMemo(() => {
     return Math.max(300, Math.round(width * 0.9));
@@ -90,242 +176,286 @@ export default function HomeScreen() {
     return Math.round(availableHeight * 0.82);
   }, [height, insets.bottom, insets.top]);
 
-  const isZoomedBeyondFit = zoom > 1.001;
-  const renderedCanvasWidth = useMemo(() => {
-    return Math.round(canvasWidth * Math.max(zoom, 1));
-  }, [canvasWidth, zoom]);
-  const renderedCanvasHeight = useMemo(() => {
-    return Math.round(canvasHeight * Math.max(zoom, 1));
-  }, [canvasHeight, zoom]);
-  const rotatedBounds = useMemo(() => {
-    return getRotatedBounds(
-      renderedCanvasWidth,
-      renderedCanvasHeight,
-      rotation,
+  // Sync worklet context (canvas size, scale, floor center) from React state.
+  useEffect(() => {
+    canvasWSV.value = canvasWidth;
+    canvasHSV.value = canvasHeight;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canvasWidth, canvasHeight]);
+  useEffect(() => {
+    mppSV.value = floorMap?.metersPerPixel ?? 1;
+    const b = floorBounds(floorMap);
+    if (b) {
+      floorCx.value = (b.minX + b.maxX) / 2;
+      floorCy.value = (b.minY + b.maxY) / 2;
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [floorMap]);
+
+  // Fit the floor to the viewport (comfort-clamped) on floor / size change.
+  useEffect(() => {
+    if (!floorMap || canvasWidth <= 0 || canvasHeight <= 0) return;
+    const initial = computeInitialView(floorMap, canvasWidth, canvasHeight);
+    setBaseScale(initial.scale);
+    scale.value = initial.scale;
+    angle.value = initial.angle;
+    tx.value = initial.tx;
+    ty.value = initial.ty;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [floorMap, canvasWidth, canvasHeight]);
+
+  // --- JS helpers for buttons / programmatic moves (set shared values directly) ---
+  const applyView = (v: MapView) => {
+    const mpp = floorMap?.metersPerPixel ?? 1;
+    const clamped = clampTranslate(
+      { ...v, scale: clampScale(v.scale, mpp) },
+      floorMap,
+      canvasWidth,
+      canvasHeight,
     );
-  }, [renderedCanvasHeight, renderedCanvasWidth, rotation]);
-  const scrollContentWidth = useMemo(() => {
-    return Math.max(canvasWidth, rotatedBounds.width);
-  }, [canvasWidth, rotatedBounds.width]);
-  const scrollContentHeight = useMemo(() => {
-    return Math.max(canvasHeight, rotatedBounds.height);
-  }, [canvasHeight, rotatedBounds.height]);
-  const isScrollableHorizontally = scrollContentWidth > canvasWidth + 0.5;
-  const isScrollableVertically = scrollContentHeight > canvasHeight + 0.5;
-  const isContentScrollable =
-    isScrollableHorizontally || isScrollableVertically;
+    scale.value = clamped.scale;
+    angle.value = clamped.angle;
+    tx.value = clamped.tx;
+    ty.value = clamped.ty;
+  };
 
-  useEffect(() => {
-    zoomRef.current = zoom;
-  }, [zoom]);
+  const zoomByButton = (factor: number) => {
+    const mpp = floorMap?.metersPerPixel ?? 1;
+    const s = scale.value;
+    const target = clampScale(s * factor, mpp);
+    const k = s > 0 ? target / s : 1;
+    applyView({
+      scale: target,
+      angle: angle.value,
+      tx: k * tx.value + (1 - k) * (canvasWidth / 2),
+      ty: k * ty.value + (1 - k) * (canvasHeight / 2),
+    });
+  };
 
-  useEffect(() => {
-    rotationRef.current = rotation;
-  }, [rotation]);
+  const centerOn = (p: Pt) => {
+    const s = scale.value;
+    const a = angle.value;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    applyView({
+      scale: s,
+      angle: a,
+      tx: canvasWidth / 2 - s * (cos * p.x - sin * p.y),
+      ty: canvasHeight / 2 - s * (sin * p.x + cos * p.y),
+    });
+  };
 
-  // Switch to the correct floor when a place is selected
+  const resetView = () => {
+    if (!floorMap) return;
+    const initial = computeInitialView(floorMap, canvasWidth, canvasHeight);
+    setBaseScale(initial.scale);
+    applyView(initial);
+  };
+
+  // Switch to the destination's floor when a place is selected.
   useEffect(() => {
-    if (!place) {
-      setPinPlace(null);
-      return;
-    }
+    if (!place) return;
     const targetFloor = floors.find((f) => f.id === place.floorId);
-    if (targetFloor && floor?.id !== place.floorId) {
-      selectFloor(targetFloor);
-    }
+    if (targetFloor && floor?.id !== place.floorId) selectFloor(targetFloor);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place]);
 
-  // Show pin circle and start 10s auto-clear timer once the correct floor is loaded
+  // Switch to the start's floor when a starting point is selected.
   useEffect(() => {
-    if (!place || status !== "success" || !floorMap || floor?.id !== place.floorId) return;
+    if (!start) return;
+    const targetFloor = floors.find((f) => f.id === start.floorId);
+    if (targetFloor && floor?.id !== start.floorId) selectFloor(targetFloor);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start]);
 
-    const exists =
-      place.kind === "room"
+  // Once the relevant floor is loaded, show the destination pin and frame the
+  // most recent selection (destination preferred, else start) in the viewport.
+  useEffect(() => {
+    if (status !== "success" || !floorMap) return;
+
+    const placeHere =
+      !!place &&
+      place.floorId === floorMap.floorId &&
+      (place.kind === "room"
         ? floorMap.rooms.some((r) => r.id === place.id)
-        : place.kind === "poi" && !!place.nodeId
-          ? floorMap.nodes.some((n) => n.id === place.nodeId)
-          : false;
-
-    if (!exists) return;
-
-    setPinPlace({ id: place.id, kind: place.kind, nodeId: place.nodeId });
-    setZoom(1);
-    mapHorizontalScrollRef.current?.scrollTo({ x: 0, animated: false });
-    mapVerticalScrollRef.current?.scrollTo({ y: 0, animated: false });
-    horizontalOffsetRef.current = 0;
-    verticalOffsetRef.current = 0;
-    wasScrollableRef.current = false;
-
-    const timer = setTimeout(() => {
-      setPlace(null);
-      setPinPlace(null);
-    }, 10_000);
-
-    return () => clearTimeout(timer);
-  }, [place, status, floorMap, floor]);
-
-  const pinchGesture = useMemo(() => {
-    return Gesture.Pinch()
-      .runOnJS(true)
-      .onBegin(() => {
-        isPinchingRef.current = true;
-        pinchStartZoomRef.current = zoomRef.current;
-        pinchLastZoomRef.current = zoomRef.current;
-      })
-      .onUpdate((event) => {
-        const startZoom = pinchStartZoomRef.current;
-        const previousZoom = pinchLastZoomRef.current;
-        const nextZoom = clamp(startZoom * event.scale, MIN_ZOOM, MAX_ZOOM);
-
-        const previousScale = Math.max(previousZoom, 1);
-        const nextScale = Math.max(nextZoom, 1);
-        const localFocalX = clamp(
-          event.focalX - viewportWindowOffsetRef.current.x,
-          0,
-          canvasWidth,
-        );
-        const localFocalY = clamp(
-          event.focalY - viewportWindowOffsetRef.current.y,
-          0,
-          canvasHeight,
-        );
-        const nextWidth = canvasWidth * nextScale;
-        const nextHeight = canvasHeight * nextScale;
-        const rotatedNextBounds = getRotatedBounds(
-          nextWidth,
-          nextHeight,
-          rotationRef.current,
-        );
-        const ratio = previousScale > 0 ? nextScale / previousScale : 1;
-
-        const contentX = horizontalOffsetRef.current + localFocalX;
-        const contentY = verticalOffsetRef.current + localFocalY;
-        const unclampedTargetX = contentX * ratio - localFocalX;
-        const unclampedTargetY = contentY * ratio - localFocalY;
-        const maxOffsetX = Math.max(
-          Math.max(rotatedNextBounds.width, canvasWidth) - canvasWidth,
-          0,
-        );
-        const maxOffsetY = Math.max(
-          Math.max(rotatedNextBounds.height, canvasHeight) - canvasHeight,
-          0,
-        );
-        const targetOffsetX = clamp(unclampedTargetX, 0, maxOffsetX);
-        const targetOffsetY = clamp(unclampedTargetY, 0, maxOffsetY);
-
-        const canScrollX = maxOffsetX > 0.5;
-        const canScrollY = maxOffsetY > 0.5;
-
-        if (mapHorizontalScrollRef.current && canScrollX) {
-          mapHorizontalScrollRef.current.scrollTo({
-            x: targetOffsetX,
-            animated: false,
-          });
-          horizontalOffsetRef.current = targetOffsetX;
-        }
-
-        if (mapVerticalScrollRef.current && canScrollY) {
-          mapVerticalScrollRef.current.scrollTo({
-            y: targetOffsetY,
-            animated: false,
-          });
-          verticalOffsetRef.current = targetOffsetY;
-        }
-
-        if (!canScrollX) {
-          horizontalOffsetRef.current = 0;
-        }
-
-        if (!canScrollY) {
-          verticalOffsetRef.current = 0;
-        }
-
-        pinchLastZoomRef.current = nextZoom;
-        wasScrollableRef.current = canScrollX || canScrollY;
-        setZoom(nextZoom);
-      })
-      .onFinalize(() => {
-        isPinchingRef.current = false;
-      });
-  }, [canvasHeight, canvasWidth]);
-
-  const rotationGesture = useMemo(() => {
-    return Gesture.Rotation()
-      .runOnJS(true)
-      .onBegin(() => {
-        isRotatingRef.current = true;
-        rotateStartRef.current = rotationRef.current;
-      })
-      .onUpdate((event) => {
-        const nextRotation = rotateStartRef.current + event.rotation;
-        setRotation(nextRotation);
-      })
-      .onFinalize(() => {
-        isRotatingRef.current = false;
-      });
-  }, []);
-
-  const mapGesture = useMemo(() => {
-    return Gesture.Simultaneous(pinchGesture, rotationGesture);
-  }, [pinchGesture, rotationGesture]);
-
-  useEffect(() => {
-    mapViewportRef.current?.measureInWindow((x, y) => {
-      viewportWindowOffsetRef.current = { x, y };
-    });
-  }, [canvasHeight, canvasWidth, insets.top, insets.bottom, width, height]);
-
-  useEffect(() => {
-    if (!mapVerticalScrollRef.current || !mapHorizontalScrollRef.current) {
-      return;
-    }
-
-    if (isPinchingRef.current || isRotatingRef.current) {
-      return;
-    }
-
-    if (!isContentScrollable) {
-      mapHorizontalScrollRef.current.scrollTo({ x: 0, animated: false });
-      mapVerticalScrollRef.current.scrollTo({ y: 0, animated: false });
-      horizontalOffsetRef.current = 0;
-      verticalOffsetRef.current = 0;
-      wasScrollableRef.current = false;
-      return;
-    }
-
-    if (wasScrollableRef.current) {
-      return;
-    }
-
-    const centeredOffsetX = Math.max((scrollContentWidth - canvasWidth) / 2, 0);
-    const centeredOffset = Math.max(
-      (scrollContentHeight - canvasHeight) / 2,
-      0,
+        : !!place.nodeId && floorMap.nodes.some((n) => n.id === place.nodeId));
+    setPinPlace(
+      placeHere && place
+        ? { id: place.id, kind: place.kind, nodeId: place.nodeId }
+        : null,
     );
-    mapHorizontalScrollRef.current.scrollTo({
-      x: centeredOffsetX,
-      animated: false,
-    });
-    horizontalOffsetRef.current = centeredOffsetX;
-    mapVerticalScrollRef.current.scrollTo({
-      y: centeredOffset,
-      animated: false,
-    });
-    verticalOffsetRef.current = centeredOffset;
-    wasScrollableRef.current = true;
-  }, [
-    canvasHeight,
-    canvasWidth,
-    isContentScrollable,
-    scrollContentHeight,
-    scrollContentWidth,
-  ]);
 
-  const canZoomOut = zoom > MIN_ZOOM + 0.001;
-  const canZoomIn = zoom < MAX_ZOOM - 0.001;
-  const canResetZoom = Math.abs(zoom - 1) > 0.001;
-  const canResetRotation = Math.abs(rotation) > 0.001;
+    const focus =
+      place && place.floorId === floorMap.floorId
+        ? place
+        : start && start.floorId === floorMap.floorId
+          ? start
+          : null;
+    if (focus) {
+      const p = placeSourcePoint(focus, floorMap);
+      if (p) centerOn(p);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place, start, status, floorMap]);
+
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .averageTouches(true)
+        .onBegin(() => {
+          "worklet";
+          prevPanX.value = 0;
+          prevPanY.value = 0;
+        })
+        .onUpdate((e) => {
+          "worklet";
+          tx.value += e.translationX - prevPanX.value;
+          ty.value += e.translationY - prevPanY.value;
+          prevPanX.value = e.translationX;
+          prevPanY.value = e.translationY;
+          const cos = Math.cos(angle.value);
+          const sin = Math.sin(angle.value);
+          const sx = scale.value * (cos * floorCx.value - sin * floorCy.value) + tx.value;
+          const sy = scale.value * (sin * floorCx.value + cos * floorCy.value) + ty.value;
+          tx.value += Math.min(canvasWSV.value, Math.max(0, sx)) - sx;
+          ty.value += Math.min(canvasHSV.value, Math.max(0, sy)) - sy;
+        }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const pinchGesture = useMemo(
+    () =>
+      Gesture.Pinch()
+        .onBegin(() => {
+          "worklet";
+          prevScale.value = 1;
+        })
+        .onUpdate((e) => {
+          "worklet";
+          // focalX/Y are already in the GestureDetector view's coordinate space
+          // on iOS/Android — same space as the transform — so use them directly.
+          const fx = e.focalX;
+          const fy = e.focalY;
+          const kRaw = prevScale.value > 0 ? e.scale / prevScale.value : 1;
+          prevScale.value = e.scale;
+          const minS = SCALE_MIN_PX_PER_M * mppSV.value;
+          const maxS = SCALE_MAX_PX_PER_M * mppSV.value;
+          const target = Math.min(maxS, Math.max(minS, scale.value * kRaw));
+          const k = scale.value > 0 ? target / scale.value : 1;
+          scale.value = target;
+          tx.value = k * tx.value + (1 - k) * fx;
+          ty.value = k * ty.value + (1 - k) * fy;
+          const cos = Math.cos(angle.value);
+          const sin = Math.sin(angle.value);
+          const sx = scale.value * (cos * floorCx.value - sin * floorCy.value) + tx.value;
+          const sy = scale.value * (sin * floorCx.value + cos * floorCy.value) + ty.value;
+          tx.value += Math.min(canvasWSV.value, Math.max(0, sx)) - sx;
+          ty.value += Math.min(canvasHSV.value, Math.max(0, sy)) - sy;
+        }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const rotationGesture = useMemo(
+    () =>
+      Gesture.Rotation()
+        .onBegin(() => {
+          "worklet";
+          prevRot.value = 0;
+        })
+        .onUpdate((e) => {
+          "worklet";
+          // anchorX/Y are view-local on iOS/Android — use directly.
+          const ax = e.anchorX;
+          const ay = e.anchorY;
+          const d = e.rotation - prevRot.value;
+          prevRot.value = e.rotation;
+          const cosD = Math.cos(d);
+          const sinD = Math.sin(d);
+          const ndx = tx.value - ax;
+          const ndy = ty.value - ay;
+          angle.value += d;
+          tx.value = cosD * ndx - sinD * ndy + ax;
+          ty.value = sinD * ndx + cosD * ndy + ay;
+          const cos = Math.cos(angle.value);
+          const sin = Math.sin(angle.value);
+          const sx = scale.value * (cos * floorCx.value - sin * floorCy.value) + tx.value;
+          const sy = scale.value * (sin * floorCx.value + cos * floorCy.value) + ty.value;
+          tx.value += Math.min(canvasWSV.value, Math.max(0, sx)) - sx;
+          ty.value += Math.min(canvasHSV.value, Math.max(0, sy)) - sy;
+        }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const mapGesture = useMemo(
+    () => Gesture.Simultaneous(panGesture, pinchGesture, rotationGesture),
+    [panGesture, pinchGesture, rotationGesture],
+  );
+
+  // Compute the navigation route on-device from the selected start + destination.
+  // Same-floor only for now — multi-floor routing comes later.
+  // Kept as state + effect (with an isRouting flag) so a loading state is ready
+  // for when pathfinding becomes asynchronous.
+  const [computedRoute, setComputedRoute] =
+    useState<ReturnType<typeof findRoute>>(null);
+  const [isRouting, setIsRouting] = useState(false);
+
+  useEffect(() => {
+    // findRoute accepts a node id or a room id (rooms resolve to entryNodeIds).
+    const fromId = start
+      ? start.kind === "room"
+        ? start.id
+        : start.nodeId
+      : undefined;
+    const toId = place
+      ? place.kind === "room"
+        ? place.id
+        : place.nodeId
+      : undefined;
+    const sameFloor =
+      !!floorMap &&
+      !!start &&
+      !!place &&
+      start.floorId === floorMap.floorId &&
+      place.floorId === floorMap.floorId;
+
+    if (!floorMap || !sameFloor || !fromId || !toId || fromId === toId) {
+      setComputedRoute(null);
+      setIsRouting(false);
+      return;
+    }
+
+    setIsRouting(true);
+    setComputedRoute(
+      findRoute(floorMap.nodes, floorMap.edges, floorMap.rooms, fromId, toId),
+    );
+    setIsRouting(false);
+  }, [floorMap, start, place]);
+
+  // Show the selected start on the current floor (green marker), even before a
+  // destination is chosen.
+  const startPin = useMemo(() => {
+    if (!start || !floorMap || start.floorId !== floorMap.floorId) return null;
+    if (start.kind === "room") {
+      return floorMap.rooms.some((r) => r.id === start.id)
+        ? { id: start.id, kind: "room" as const }
+        : null;
+    }
+    return start.nodeId && floorMap.nodes.some((n) => n.id === start.nodeId)
+      ? { id: start.id, kind: "poi" as const, nodeId: start.nodeId }
+      : null;
+  }, [start, floorMap]);
+
+  const isDifferentFloorNav =
+    !!start && !!place && start.floorId !== place.floorId;
+
+  const clearNavigation = () => {
+    setStart(null);
+    setPlace(null);
+    setPinPlace(null);
+  };
 
   return (
     <View
@@ -370,10 +500,67 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
+        <View style={styles.navBar}>
+          <View style={styles.navRows}>
+            <Pressable
+              style={styles.navRow}
+              onPress={() =>
+                router.push({ pathname: "/search", params: { mode: "start" } })
+              }
+            >
+              <Text style={styles.navLabel}>From</Text>
+              <Text
+                style={[styles.navValue, !start && styles.navValuePlaceholder]}
+                numberOfLines={1}
+              >
+                {start?.name ?? "Choose starting point"}
+              </Text>
+            </Pressable>
+            <View style={styles.navDivider} />
+            <Pressable
+              style={styles.navRow}
+              onPress={() => router.push("/search")}
+            >
+              <Text style={styles.navLabel}>To</Text>
+              <Text
+                style={[styles.navValue, !place && styles.navValuePlaceholder]}
+                numberOfLines={1}
+              >
+                {place?.name ?? "Choose destination"}
+              </Text>
+            </Pressable>
+          </View>
+          {(start || place) && (
+            <Pressable
+              style={styles.navClearButton}
+              hitSlop={8}
+              onPress={clearNavigation}
+            >
+              <Text style={styles.navClearText}>✕</Text>
+            </Pressable>
+          )}
+        </View>
+
+        {isDifferentFloorNav ? (
+          <View style={styles.navHint}>
+            <Text style={styles.navHintText}>
+              Start and destination are on different floors — multi-floor
+              routing is coming soon.
+            </Text>
+          </View>
+        ) : null}
+
         {status === "loading" ? (
           <View style={styles.loadingBadge}>
             <ActivityIndicator size="small" color="#174c8f" />
             <Text style={styles.loadingBadgeText}>Loading map data...</Text>
+          </View>
+        ) : null}
+
+        {isRouting ? (
+          <View style={styles.loadingBadge}>
+            <ActivityIndicator size="small" color="#174c8f" />
+            <Text style={styles.loadingBadgeText}>Finding route…</Text>
           </View>
         ) : null}
 
@@ -392,36 +579,15 @@ export default function HomeScreen() {
 
       <View style={styles.mapContainer}>
         <View style={styles.compassOverlay}>
-          <Pressable
-            disabled={!canZoomIn}
-            hitSlop={8}
-            onPress={() =>
-              setZoom((currentZoom) =>
-                clamp(currentZoom + ZOOM_STEP, MIN_ZOOM, MAX_ZOOM),
-              )
-            }
-          >
-            <Text style={[styles.overlayZoomText, { opacity: canZoomIn ? 1 : 0.35 }]}>+</Text>
+          <Pressable hitSlop={8} onPress={() => zoomByButton(ZOOM_BUTTON_FACTOR)}>
+            <Text style={styles.overlayZoomText}>+</Text>
           </Pressable>
 
-          <Pressable
-            disabled={!canZoomOut}
-            hitSlop={8}
-            onPress={() =>
-              setZoom((currentZoom) =>
-                clamp(currentZoom - ZOOM_STEP, MIN_ZOOM, MAX_ZOOM),
-              )
-            }
-          >
-            <Text style={[styles.overlayZoomText, { opacity: canZoomOut ? 1 : 0.35 }]}>−</Text>
+          <Pressable hitSlop={8} onPress={() => zoomByButton(1 / ZOOM_BUTTON_FACTOR)}>
+            <Text style={styles.overlayZoomText}>−</Text>
           </Pressable>
 
-          <Pressable
-            disabled={!canResetRotation && !canResetZoom}
-            hitSlop={8}
-            style={{ opacity: canResetRotation || canResetZoom ? 1 : 0.45 }}
-            onPress={() => { setRotation(0); setZoom(1); }}
-          >
+          <Pressable hitSlop={8} onPress={resetView}>
             <Image
               source={require("../../assets/images/cardinal-point.png")}
               style={styles.rotateResetIcon}
@@ -430,88 +596,22 @@ export default function HomeScreen() {
         </View>
         <GestureDetector gesture={mapGesture}>
           <View
-            ref={mapViewportRef}
+            collapsable={false}
             style={[
               styles.mapViewport,
               { width: canvasWidth, height: canvasHeight },
             ]}
-            onLayout={() => {
-              mapViewportRef.current?.measureInWindow((x, y) => {
-                viewportWindowOffsetRef.current = { x, y };
-              });
-            }}
           >
-            <ScrollView
-              ref={mapHorizontalScrollRef}
-              style={styles.mapHorizontalScroll}
-              horizontal
-              scrollEventThrottle={16}
-              onScroll={(event) => {
-                horizontalOffsetRef.current = event.nativeEvent.contentOffset.x;
-              }}
-              contentContainerStyle={[
-                styles.mapHorizontalContent,
-                { width: scrollContentWidth },
-              ]}
-              scrollEnabled={isScrollableHorizontally}
-              showsHorizontalScrollIndicator={isScrollableHorizontally}
-              showsVerticalScrollIndicator={false}
-              bounces={isScrollableHorizontally}
-              alwaysBounceHorizontal={isScrollableHorizontally}
-            >
-              <ScrollView
-                ref={mapVerticalScrollRef}
-                style={[styles.mapScroll, { width: scrollContentWidth }]}
-                scrollEventThrottle={16}
-                onScroll={(event) => {
-                  verticalOffsetRef.current = event.nativeEvent.contentOffset.y;
-                }}
-                contentContainerStyle={[
-                  styles.mapScrollContent,
-                  {
-                    minHeight: scrollContentHeight,
-                    width: scrollContentWidth,
-                  },
-                ]}
-                scrollEnabled={isScrollableVertically}
-                showsVerticalScrollIndicator={isScrollableVertically}
-                showsHorizontalScrollIndicator={false}
-                bounces={isScrollableVertically}
-                alwaysBounceVertical={isScrollableVertically}
-              >
-                <View
-                  style={[
-                    styles.rotatedMapFrame,
-                    {
-                      width: rotatedBounds.width,
-                      height: rotatedBounds.height,
-                      marginLeft: Math.max(
-                        (scrollContentWidth - rotatedBounds.width) / 2,
-                        0,
-                      ),
-                      marginTop: Math.max(
-                        (scrollContentHeight - rotatedBounds.height) / 2,
-                        0,
-                      ),
-                    },
-                  ]}
-                >
-                  <SkiaMapCanvas
-                    width={rotatedBounds.width}
-                    height={rotatedBounds.height}
-                    contentWidth={renderedCanvasWidth}
-                    contentHeight={renderedCanvasHeight}
-                    fitWidth={canvasWidth}
-                    fitHeight={canvasHeight}
-                    floorMap={floorMap}
-                    zoom={zoom}
-                    rotation={rotation}
-                    route={showRoute ? DUMMY_ROUTE : null}
-                    pinPlace={pinPlace}
-                  />
-                </View>
-              </ScrollView>
-            </ScrollView>
+            <SkiaMapCanvas
+              width={canvasWidth}
+              height={canvasHeight}
+              floorMap={floorMap}
+              transform={{ scale, angle, tx, ty }}
+              baseScale={baseScale}
+              route={showRoute ? computedRoute : null}
+              pinPlace={pinPlace}
+              startPin={startPin}
+            />
           </View>
         </GestureDetector>
       </View>
@@ -598,6 +698,77 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+  },
+  navBar: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#ffffff",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  navRows: {
+    flex: 1,
+  },
+  navRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 6,
+  },
+  navLabel: {
+    width: 40,
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#9aaec4",
+    textTransform: "uppercase",
+  },
+  navValue: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#15273d",
+  },
+  navValuePlaceholder: {
+    color: "#9aaec4",
+    fontWeight: "500",
+  },
+  navDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#e2e8f0",
+  },
+  navClearButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "#eef3f9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  navClearText: {
+    color: "#174c8f",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  navHint: {
+    width: "100%",
+    backgroundColor: "rgba(255, 246, 224, 0.96)",
+    borderColor: "#e6cf8b",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  navHintText: {
+    color: "#7a5d12",
+    fontSize: 13,
   },
   loadingBadge: {
     flexDirection: "row",
