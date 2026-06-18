@@ -14,13 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-
-const VALID_EMAIL = "user@test.com";
-const VALID_PASSWORD = "password";
-
-function validateEmail(email: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
+import { loginUser } from "@/src/api/maps-client";
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
@@ -53,9 +47,6 @@ export default function LoginScreen() {
     if (!email.trim()) {
       setEmailError("Email is required.");
       hasError = true;
-    } else if (!validateEmail(email.trim())) {
-      setEmailError("Please enter a valid email address.");
-      hasError = true;
     }
     if (!password) {
       setPasswordError("Password is required.");
@@ -64,13 +55,18 @@ export default function LoginScreen() {
     if (hasError) return;
 
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 800));
-    setLoading(false);
-
-    if (email.trim() === VALID_EMAIL && password === VALID_PASSWORD) {
+    try {
+      await loginUser({ email: email.trim(), password });
       router.replace("/(tabs)");
-    } else {
-      setGeneralError("Invalid email or password. Please try again.");
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      if (code === "INVALID_CREDENTIALS") {
+        setGeneralError("Invalid email or password. Please try again.");
+      } else {
+        setGeneralError("Something went wrong. Please try again.");
+      }
+    } finally {
+      setLoading(false);
     }
   }
 

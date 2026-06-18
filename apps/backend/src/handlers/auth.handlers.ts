@@ -1,0 +1,56 @@
+import type { Request, Response } from "express";
+import { z } from "zod";
+import bcrypt from "bcryptjs";
+import { badRequest, conflict, unauthorized } from "../errors.js";
+import { UserModel } from "../models/user.js";
+import type { AuthResponse } from "@indoor/map-types";
+
+const RegisterSchema = z.object({
+  fullName: z.string().min(1),
+  email:    z.string().email(),
+  password: z.string().min(6),
+});
+
+const LoginSchema = z.object({
+  email:    z.string().email(),
+  password: z.string().min(1),
+});
+
+export const register = async (
+  req: Request,
+  res: Response<AuthResponse>,
+): Promise<void> => {
+  const parsed = RegisterSchema.safeParse(req.body);
+  if (!parsed.success) badRequest(parsed.error.issues[0]?.message ?? "Invalid input");
+
+  const { fullName, email, password } = parsed.data!;
+  const normalizedEmail = email.toLowerCase();
+
+  if (await UserModel.findOne({ email: normalizedEmail }))
+    conflict("EMAIL_ALREADY_EXISTS", "An account with this email already exists.");
+
+  const passwordHash = await bcrypt.hash(password, 10);
+  const user = await UserModel.create({ fullName, email: normalizedEmail, passwordHash });
+
+  res.status(201).json({
+    user: { id: user.id, email: user.email, fullName: user.fullName },
+  });
+};
+
+export const login = async (
+  req: Request,
+  res: Response<AuthResponse>,
+): Promise<void> => {
+  const parsed = LoginSchema.safeParse(req.body);
+  if (!parsed.success) badRequest(parsed.error.issues[0]?.message ?? "Invalid input");
+
+  const { email, password } = parsed.data!;
+  const user = await UserModel.findOne({ email: email.toLowerCase() });
+
+  if (!user || !(await bcrypt.compare(password, user.passwordHash)))
+    unauthorized("INVALID_CREDENTIALS", "Invalid credentials.");
+
+  res.json({
+    user: { id: user!.id, email: user!.email, fullName: user!.fullName },
+  });
+};

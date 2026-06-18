@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { registerUser } from "@/src/api/maps-client";
 
 function validateEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -38,6 +39,7 @@ export default function SignUpScreen() {
   const [passwordError, setPasswordError] = useState("");
   const [confirmPasswordError, setConfirmPasswordError] = useState("");
   const [termsError, setTermsError] = useState("");
+  const [generalError, setGeneralError] = useState("");
 
   const [fullNameFocused, setFullNameFocused] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
@@ -54,12 +56,21 @@ export default function SignUpScreen() {
     return () => { show.remove(); hide.remove(); };
   }, []);
 
+  const passwordRules = {
+    minLength: password.length >= 6,
+    hasUpper:  /[A-Z]/.test(password),
+    hasLower:  /[a-z]/.test(password),
+    hasNumber: /[0-9]/.test(password),
+  };
+  const passwordRulesMet = Object.values(passwordRules).every(Boolean);
+
   async function handleSignUp() {
     setFullNameError("");
     setEmailError("");
     setPasswordError("");
     setConfirmPasswordError("");
     setTermsError("");
+    setGeneralError("");
 
     let hasError = false;
 
@@ -77,8 +88,8 @@ export default function SignUpScreen() {
     if (!password) {
       setPasswordError("Password is required.");
       hasError = true;
-    } else if (password.length < 6) {
-      setPasswordError("Password must be at least 6 characters.");
+    } else if (!passwordRulesMet) {
+      setPasswordError("Password does not meet requirements.");
       hasError = true;
     }
     if (!confirmPassword) {
@@ -96,10 +107,19 @@ export default function SignUpScreen() {
     if (hasError) return;
 
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 800));
-    setLoading(false);
-
-    router.replace("/(tabs)");
+    try {
+      await registerUser({ fullName: fullName.trim(), email: email.trim(), password });
+      router.replace("/(tabs)");
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      if (code === "EMAIL_ALREADY_EXISTS") {
+        setEmailError("An account with this email already exists.");
+      } else {
+        setGeneralError("Something went wrong. Please try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
   }
 
   function inputStyle(focused: boolean, error: string) {
@@ -179,7 +199,7 @@ export default function SignUpScreen() {
               placeholder="Enter your email"
               placeholderTextColor="#b0bec5"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(v) => { setEmail(v); setGeneralError(""); }}
               autoCapitalize="none"
               autoCorrect={false}
               autoComplete="email"
@@ -207,7 +227,7 @@ export default function SignUpScreen() {
               placeholder="Create a password"
               placeholderTextColor="#b0bec5"
               value={password}
-              onChangeText={setPassword}
+              onChangeText={(v) => { setPassword(v); setGeneralError(""); }}
               secureTextEntry={!passwordVisible}
               autoCapitalize="none"
               autoCorrect={false}
@@ -225,6 +245,27 @@ export default function SignUpScreen() {
           <View style={styles.errorSlot}>
             {passwordError ? <Text style={styles.fieldError}>{passwordError}</Text> : null}
           </View>
+          {password.length > 0 && (
+            <View style={styles.passwordRules}>
+              {([
+                { met: passwordRules.minLength, label: "At least 6 characters" },
+                { met: passwordRules.hasUpper,  label: "One uppercase letter"  },
+                { met: passwordRules.hasLower,  label: "One lowercase letter"  },
+                { met: passwordRules.hasNumber, label: "One number"            },
+              ] as const).map(({ met, label }) => (
+                <View key={label} style={styles.ruleRow}>
+                  <Ionicons
+                    name={met ? "checkmark-circle" : "close-circle"}
+                    size={14}
+                    color={met ? "#2ecc71" : "#e74c3c"}
+                  />
+                  <Text style={[styles.ruleText, { color: met ? "#2ecc71" : "#e74c3c" }]}>
+                    {label}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
 
         {/* Confirm Password */}
@@ -274,6 +315,14 @@ export default function SignUpScreen() {
         <View style={styles.errorSlot}>
           {termsError ? <Text style={styles.fieldError}>{termsError}</Text> : null}
         </View>
+
+        {/* General error banner */}
+        {generalError ? (
+          <View style={styles.errorBanner}>
+            <Ionicons name="alert-circle-outline" size={17} color="#c0392b" />
+            <Text style={styles.errorBannerText}>{generalError}</Text>
+          </View>
+        ) : null}
 
         {/* Sign Up button */}
         <Pressable
@@ -384,6 +433,18 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: "#c0392b",
   },
+  passwordRules: {
+    marginTop: 6,
+    gap: 4,
+  },
+  ruleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  ruleText: {
+    fontSize: 11,
+  },
   checkboxRow: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -419,6 +480,24 @@ const styles = StyleSheet.create({
   checkboxLink: {
     color: "#174c8f",
     fontWeight: "600",
+  },
+  errorBanner: {
+    backgroundColor: "#fff0f0",
+    borderWidth: 1,
+    borderColor: "#f5c6c6",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: "#c0392b",
+    fontWeight: "500",
   },
   signUpButton: {
     backgroundColor: "#174c8f",

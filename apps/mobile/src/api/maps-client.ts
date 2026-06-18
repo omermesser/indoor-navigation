@@ -1,17 +1,22 @@
 import type {
   ApiErrorPayload,
+  AuthResponse,
   BuildingsResponse,
   FloorMap,
   FloorsResponse,
+  LoginRequest,
+  RegisterRequest,
   SearchResponse,
 } from "@indoor/map-types";
 
 const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? "http://localhost:3001";
 
 class ApiRequestError extends Error {
-  constructor(message: string) {
+  code?: string;
+  constructor(message: string, code?: string) {
     super(message);
     this.name = "ApiRequestError";
+    this.code = code;
   }
 }
 
@@ -20,17 +25,42 @@ async function request<T>(path: string): Promise<T> {
 
   if (!response.ok) {
     let errorMessage = `Request failed with status ${response.status}`;
+    let errorCode: string | undefined;
 
     try {
       const payload = (await response.json()) as ApiErrorPayload;
-      if (payload?.error?.message) {
-        errorMessage = payload.error.message;
-      }
+      if (payload?.error?.message) errorMessage = payload.error.message;
+      if (payload?.error?.code) errorCode = payload.error.code;
     } catch {
       // Ignore parsing errors and keep generic status message.
     }
 
-    throw new ApiRequestError(errorMessage);
+    throw new ApiRequestError(errorMessage, errorCode);
+  }
+
+  return (await response.json()) as T;
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    let errorMessage = `Request failed with status ${response.status}`;
+    let errorCode: string | undefined;
+
+    try {
+      const payload = (await response.json()) as ApiErrorPayload;
+      if (payload?.error?.message) errorMessage = payload.error.message;
+      if (payload?.error?.code) errorCode = payload.error.code;
+    } catch {
+      // ignore
+    }
+
+    throw new ApiRequestError(errorMessage, errorCode);
   }
 
   return (await response.json()) as T;
@@ -52,6 +82,14 @@ export async function fetchFloorMap(floorId: string): Promise<FloorMap> {
 
 export async function fetchSearch(query: string): Promise<SearchResponse> {
   return request<SearchResponse>(`/api/search?q=${encodeURIComponent(query)}`);
+}
+
+export async function registerUser(req: RegisterRequest): Promise<AuthResponse> {
+  return post<AuthResponse>("/api/auth/register", req);
+}
+
+export async function loginUser(req: LoginRequest): Promise<AuthResponse> {
+  return post<AuthResponse>("/api/auth/login", req);
 }
 
 export function getApiBaseUrl(): string {
