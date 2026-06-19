@@ -52,6 +52,7 @@ export interface SearchResult {
   floorName: string;
   floorId: string;
   nodeId?: string;
+  tags?: string[];
 }
 
 export interface SearchResponse {

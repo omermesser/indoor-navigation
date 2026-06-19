@@ -42,6 +42,7 @@ export const PoiNodeDataSchema = z.object({
   label: z.string().min(1),
   category: z.string().optional(),
   keywords: z.array(z.string()).optional(),
+  tags: z.array(z.string()).optional(),
 });
 export type PoiNodeData = z.infer<typeof PoiNodeDataSchema>;
 
@@ -127,6 +128,7 @@ export const RoomSchema = z.object({
   sizeM2: z.number(),
   entryNodeIds: z.array(z.string()),
   outline: z.array(PointSchema).optional(),
+  tags: z.array(z.string()).optional(),
 });
 export type Room = z.infer<typeof RoomSchema>;
 

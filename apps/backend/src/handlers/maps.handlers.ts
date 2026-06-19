@@ -171,7 +171,7 @@ export const searchPlaces = async (
 
   const [matchingRooms, matchingPois] = await Promise.all([
     RoomModel.find({ name: wordPrefixRegex }),
-    PoiModel.aggregate<{ id: string; label: string; floorId: string; nodeIdStr?: string }>([
+    PoiModel.aggregate<{ id: string; label: string; floorId: string; nodeIdStr?: string; tags?: string[] }>([
       { $match: { $or: [{ label: wordPrefixRegex }, { keywords: keywordPrefixRegex }] } },
       {
         $lookup: {
@@ -203,7 +203,15 @@ export const searchPlaces = async (
     return;
   }
 
-  const floors = await FloorModel.find({ _id: { $in: uniqueFloorIds } });
+  const validFloorIds = uniqueFloorIds.filter((id) =>
+    /^[a-f\d]{24}$/i.test(id),
+  );
+  if (validFloorIds.length === 0) {
+    res.json({ results: [] });
+    return;
+  }
+
+  const floors = await FloorModel.find({ _id: { $in: validFloorIds } });
   const floorById = new Map(floors.map((f) => [f.id, f]));
 
   const uniqueBuildingIds = [...new Set(floors.map((f) => f.buildingId))];
@@ -221,7 +229,7 @@ export const searchPlaces = async (
     const dedupKey = `${room.name.toLowerCase()}:${room.floorId}`;
     if (seen.has(dedupKey)) continue;
     seen.add(dedupKey);
-    results.push({ id: room.id, kind: "room", name: room.name, buildingName: building.name, floorName: floor.name, floorId: room.floorId });
+    results.push({ id: room.id, kind: "room", name: room.name, buildingName: building.name, floorName: floor.name, floorId: room.floorId, tags: room.tags ?? [] });
   }
 
   for (const poi of matchingPois) {
@@ -233,7 +241,7 @@ export const searchPlaces = async (
     const dedupKey = `${poi.label.toLowerCase()}:${poi.floorId}`;
     if (seen.has(dedupKey)) continue;
     seen.add(dedupKey);
-    results.push({ id: poi.id, kind: "poi", name: poi.label, buildingName: building.name, floorName: floor.name, floorId: poi.floorId, nodeId: poi.nodeIdStr });
+    results.push({ id: poi.id, kind: "poi", name: poi.label, buildingName: building.name, floorName: floor.name, floorId: poi.floorId, nodeId: poi.nodeIdStr, tags: poi.tags ?? [] });
   }
 
   res.json({ results });

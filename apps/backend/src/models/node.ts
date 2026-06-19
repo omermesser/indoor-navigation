@@ -52,6 +52,7 @@ const PoiDataSchema = new mongoose.Schema(
     label: { type: String, required: true },
     category: String,
     keywords: [String],
+    tags: { type: [String], default: [] },
   },
   { toJSON: transform, toObject: transform },
 );

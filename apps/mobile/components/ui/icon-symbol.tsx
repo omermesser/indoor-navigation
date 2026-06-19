@@ -21,6 +21,8 @@ const MAPPING = {
   'magnifyingglass': 'search',
   'map': 'map',
   'qrcode.viewfinder': 'qr-code-scanner',
+  'star': 'star-border',
+  'star.fill': 'star',
 } as IconMapping;
 
 /**

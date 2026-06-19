@@ -2,7 +2,9 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,7 +17,26 @@ import type { SearchResult } from "@indoor/map-types";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useSearch } from "@/src/hooks/use-search";
 import { useRecentSearches } from "@/src/hooks/use-recent-searches";
+import { useFavorites } from "@/src/hooks/use-favorites";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
+
+type Tab = "all" | "favorites";
+
+const FILTERS: {
+  tag: string;
+  label: string;
+  image: ReturnType<typeof require>;
+  color: string;
+  bg: string;
+  tintColor?: string;
+}[] = [
+  { tag: "food", label: "Food", image: require("@/assets/images/food-icon.png"), color: "#E63333", bg: "#FFF0F0" },
+  { tag: "parking", label: "Parking", image: require("@/assets/images/parking-icon.png"), color: "#1560CC", bg: "#E8F0FF" },
+  { tag: "departments", label: "Departments", image: require("@/assets/images/departments-icon.png"), color: "#1A3080", bg: "#E8EEFF" },
+  { tag: "rooms", label: "Rooms", image: require("@/assets/images/rooms-icon.png"), color: "#7A8FA6", bg: "#F0F4F8" },
+  { tag: "labs", label: "Labs", image: require("@/assets/images/labs-icon.png"), color: "#C41E3A", bg: "#FFF0F2" },
+  { tag: "information", label: "Information", image: require("@/assets/images/info-icon.png"), color: "#FF9500", bg: "#FFF5E8", tintColor: "#FF9500" },
+];
 
 export default function SearchScreen() {
   const insets = useSafeAreaInsets();
@@ -23,15 +44,16 @@ export default function SearchScreen() {
   const { mode } = useLocalSearchParams<{ mode?: "start" }>();
   const isStartMode = mode === "start";
   const [query, setQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<Tab>("all");
+  const [activeFilter, setActiveFilter] = useState<string | null>(null);
   const { results, status } = useSearch(query);
   const { recents, addRecent } = useRecentSearches();
+  const { favorites, isFavorite, toggleFavorite } = useFavorites();
 
   const { setPlace, setStart } = useSelectedPlace();
 
   const isIdle = query.trim().length < 2;
 
-  // Selecting a result commits immediately (no confirmation) and returns to the
-  // map, which shows the start (green) or destination (red) marker.
   function handleSelect(item: SearchResult) {
     addRecent(item);
     if (isStartMode) {
@@ -50,6 +72,15 @@ export default function SearchScreen() {
       nodeId: result.nodeId,
       name: result.name,
     };
+  }
+
+  function applyFilter(list: SearchResult[]): SearchResult[] {
+    if (!activeFilter) return list;
+    return list.filter((item) => item.tags?.includes(activeFilter));
+  }
+
+  function toggleFilter(tag: string) {
+    setActiveFilter((prev) => (prev === tag ? null : tag));
   }
 
   return (
@@ -80,41 +111,146 @@ export default function SearchScreen() {
         />
       </View>
 
-      {query.trim().length === 1 && (
-        <Text style={styles.hintText}>Type at least 2 characters to search</Text>
-      )}
+      {/* Tab bar */}
+      <View style={styles.tabRow}>
+        <Pressable
+          style={[styles.tab, activeTab === "all" && styles.tabActive]}
+          onPress={() => setActiveTab("all")}
+        >
+          <Text style={[styles.tabText, activeTab === "all" && styles.tabTextActive]}>
+            All
+          </Text>
+        </Pressable>
+        <Pressable
+          style={[styles.tab, activeTab === "favorites" && styles.tabActiveFavorites]}
+          onPress={() => setActiveTab("favorites")}
+        >
+          <Image
+            source={require("@/assets/images/favorites-icon.png")}
+            style={[styles.tabStarIcon, activeTab !== "favorites" && styles.tabStarIconInactive]}
+          />
+          <Text style={[styles.tabText, activeTab === "favorites" && styles.tabTextActiveFavorites]}>
+            Favorites
+          </Text>
+        </Pressable>
+      </View>
 
-      {isIdle && recents.length > 0 && (
+      {/* Filter chips */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.filterScroll}
+        contentContainerStyle={styles.filterRow}
+      >
+        {FILTERS.map((f) => {
+          const active = activeFilter === f.tag;
+          return (
+            <Pressable
+              key={f.tag}
+              style={[
+                styles.filterChip,
+                { backgroundColor: active ? f.color : f.bg },
+              ]}
+              onPress={() => toggleFilter(f.tag)}
+            >
+              <Image
+                source={f.image}
+                style={[
+                  styles.filterIcon,
+                  f.tintColor ? { tintColor: active ? "#ffffff" : f.tintColor } : undefined,
+                ]}
+              />
+              <Text
+                style={[
+                  styles.filterLabel,
+                  { color: active ? "#ffffff" : f.color },
+                ]}
+              >
+                {f.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      {/* Content */}
+      {activeTab === "favorites" && (
         <View style={styles.listContainer}>
-          <Text style={styles.sectionLabel}>Recents</Text>
           <FlatList
-            data={recents}
+            data={applyFilter(favorites)}
             keyboardShouldPersistTaps="handled"
-            keyExtractor={(item) => `recent:${item.kind}:${item.id}`}
+            keyExtractor={(item) => `fav:${item.kind}:${item.id}`}
             renderItem={({ item }) => (
-              <ResultRow item={item} onPress={() => handleSelect(item)} />
+              <ResultRow
+                item={item}
+                onPress={() => handleSelect(item)}
+                isFavorite={isFavorite(item)}
+                onToggleFavorite={() => toggleFavorite(item)}
+              />
             )}
+            ListEmptyComponent={
+              <Text style={styles.emptyText}>
+                {activeFilter ? "No favorites match this filter" : "No favorites yet"}
+              </Text>
+            }
           />
         </View>
       )}
 
-      {!isIdle && status === "loading" && (
-        <ActivityIndicator size="small" color="#174c8f" style={styles.loader} />
-      )}
-
-      {!isIdle && (status === "success" || status === "error") && (
-        <FlatList
-          data={results}
-          keyboardShouldPersistTaps="handled"
-          keyExtractor={(item) => `${item.kind}:${item.id}`}
-          style={styles.listContainer}
-          renderItem={({ item }) => (
-            <ResultRow item={item} onPress={() => handleSelect(item)} />
+      {activeTab === "all" && (
+        <>
+          {query.trim().length === 1 && (
+            <Text style={styles.hintText}>Type at least 2 characters to search</Text>
           )}
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>No results found</Text>
-          }
-        />
+
+          {isIdle && recents.length > 0 && (
+            <View style={styles.listContainer}>
+              <Text style={styles.sectionLabel}>Recents</Text>
+              <FlatList
+                data={applyFilter(recents)}
+                keyboardShouldPersistTaps="handled"
+                keyExtractor={(item) => `recent:${item.kind}:${item.id}`}
+                renderItem={({ item }) => (
+                  <ResultRow
+                    item={item}
+                    onPress={() => handleSelect(item)}
+                    isFavorite={isFavorite(item)}
+                    onToggleFavorite={() => toggleFavorite(item)}
+                  />
+                )}
+                ListEmptyComponent={
+                  <Text style={styles.emptyText}>No recents match this filter</Text>
+                }
+              />
+            </View>
+          )}
+
+          {!isIdle && status === "loading" && (
+            <ActivityIndicator size="small" color="#174c8f" style={styles.loader} />
+          )}
+
+          {!isIdle && (status === "success" || status === "error") && (
+            <FlatList
+              data={applyFilter(results)}
+              keyboardShouldPersistTaps="handled"
+              keyExtractor={(item) => `${item.kind}:${item.id}`}
+              style={styles.listContainer}
+              renderItem={({ item }) => (
+                <ResultRow
+                  item={item}
+                  onPress={() => handleSelect(item)}
+                  isFavorite={isFavorite(item)}
+                  onToggleFavorite={() => toggleFavorite(item)}
+                />
+              )}
+              ListEmptyComponent={
+                <Text style={styles.emptyText}>
+                  {activeFilter ? "No results match this filter" : "No results found"}
+                </Text>
+              }
+            />
+          )}
+        </>
       )}
     </View>
   );
@@ -123,16 +259,35 @@ export default function SearchScreen() {
 function ResultRow({
   item,
   onPress,
+  isFavorite,
+  onToggleFavorite,
 }: {
   item: SearchResult;
   onPress: () => void;
+  isFavorite: boolean;
+  onToggleFavorite: () => void;
 }) {
   return (
-    <Pressable style={({ pressed }) => [styles.resultRow, pressed && styles.resultRowPressed]} onPress={onPress}>
-      <Text style={styles.resultName}>{item.name}</Text>
-      <Text style={styles.resultMeta}>
-        {item.buildingName} · {item.floorName}
-      </Text>
+    <Pressable
+      style={({ pressed }) => [styles.resultRow, pressed && styles.resultRowPressed]}
+      onPress={onPress}
+    >
+      <View style={styles.resultRowContent}>
+        <Text style={styles.resultName}>{item.name}</Text>
+        <Text style={styles.resultMeta}>
+          {item.buildingName} · {item.floorName}
+        </Text>
+      </View>
+      <Pressable hitSlop={8} onPress={onToggleFavorite}>
+        {isFavorite ? (
+          <Image
+            source={require("@/assets/images/favorites-icon.png")}
+            style={styles.rowStarIcon}
+          />
+        ) : (
+          <IconSymbol name="star" size={20} color="#9aaec4" />
+        )}
+      </Pressable>
     </Pressable>
   );
 }
@@ -173,6 +328,75 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#15273d",
   },
+  tabRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 14,
+  },
+  tab: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: "#eaf0f8",
+  },
+  tabActive: {
+    backgroundColor: "#174c8f",
+  },
+  tabActiveFavorites: {
+    backgroundColor: "#FFD000",
+  },
+  tabText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#6b7f96",
+  },
+  tabTextActive: {
+    color: "#ffffff",
+  },
+  tabTextActiveFavorites: {
+    color: "#15273d",
+  },
+  filterScroll: {
+    marginTop: 12,
+    flexGrow: 0,
+  },
+  filterRow: {
+    gap: 8,
+    paddingRight: 4,
+  },
+  filterChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 20,
+  },
+  filterIcon: {
+    width: 18,
+    height: 18,
+    resizeMode: "contain",
+  },
+  tabStarIcon: {
+    width: 13,
+    height: 13,
+    resizeMode: "contain",
+  },
+  tabStarIconInactive: {
+    opacity: 0.65,
+  },
+  rowStarIcon: {
+    width: 20,
+    height: 20,
+    resizeMode: "contain",
+  },
+  filterLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
   loader: {
     marginTop: 24,
   },
@@ -189,6 +413,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   resultRow: {
+    flexDirection: "row",
+    alignItems: "center",
     paddingVertical: 14,
     paddingHorizontal: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -196,6 +422,9 @@ const styles = StyleSheet.create({
   },
   resultRowPressed: {
     opacity: 0.5,
+  },
+  resultRowContent: {
+    flex: 1,
   },
   resultName: {
     fontSize: 16,
