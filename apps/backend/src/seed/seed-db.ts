@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { BuildingModel } from "../models/building-floor.js";
 import { FloorModel } from "../models/building-floor.js";
-import { NodeModel, PoiModel, QrModel, PortalModel } from "../models/node.js";
+import { NodeModel, PoiModel, PortalModel } from "../models/node.js";
 import { EdgeModel, WallModel, RoomModel } from "../models/map-entities.js";
 import { distanceBetween } from "../lib/geometry.js";
 import { DEFAULT_TRANSITION_METERS } from "@indoor/map-types";
@@ -63,7 +63,6 @@ async function ensureIndexes(): Promise<void> {
     WallModel.syncIndexes(),
     RoomModel.syncIndexes(),
     PoiModel.syncIndexes(),
-    QrModel.syncIndexes(),
     PortalModel.syncIndexes(),
   ]);
 }
@@ -103,7 +102,6 @@ async function clearFloorScopedCollections(): Promise<void> {
     WallModel.deleteMany({ floorId: { $in: floorIds } }),
     RoomModel.deleteMany({ floorId: { $in: floorIds } }),
     PoiModel.deleteMany({ nodeId: { $in: nodeIds } }),
-    QrModel.deleteMany({ nodeId: { $in: nodeIds } }),
     PortalModel.deleteMany({ nodeId: { $in: nodeIds } }),
   ]);
 }

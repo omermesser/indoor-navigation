@@ -5,7 +5,6 @@ export const NODE_TOOL_ORDER: Tool[] = [
   "select",
   "poi",
   "edge",
-  "qr",
   "point",
   "portal",
   "room",

@@ -101,7 +101,9 @@ async function loadCachedMeta(): Promise<CachedMeta | null> {
   }
 }
 
-async function loadCachedFloor(floorId: string): Promise<FloorMap | null> {
+export async function loadCachedFloor(
+  floorId: string,
+): Promise<FloorMap | null> {
   try {
     const raw = await AsyncStorage.getItem(floorKey(floorId));
     return raw ? (JSON.parse(raw) as FloorMap) : null;

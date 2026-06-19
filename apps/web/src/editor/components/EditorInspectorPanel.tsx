@@ -7,6 +7,7 @@ import { PanelCard } from "../../components/ui/PanelCard";
 import { cn } from "../../utils/cn";
 import { InspectorActionButton } from "./InspectorActionButton";
 import { PortalConnections } from "./PortalConnections";
+import { QrExportCard } from "./QrExportCard";
 
 const inputClassName =
   "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15";
@@ -30,7 +31,6 @@ const toolLabels: Record<string, string> = {
   point: "Point",
   portal: "Portal",
   poi: "POI",
-  qr: "QR",
   edge: "Edge",
   wall: "Wall",
   room: "Room",
@@ -41,7 +41,6 @@ const toolHelp: Record<string, string> = {
   point: "Place routing waypoints that shape paths through the floor plan.",
   portal: "Add access nodes for entrances, exits, stairs, and elevators.",
   poi: "Create searchable destinations with labels and keywords.",
-  qr: "Bind a physical QR marker to a known map location.",
   edge: "Connect two nodes to define a walkable route.",
   wall: "Trace blocking geometry to keep movement realistic.",
   room: "Draw room outlines and capture room metadata.",
@@ -51,14 +50,12 @@ const nodeKindLabels: Record<string, string> = {
   point: "Waypoint",
   portal: "Portal",
   poi: "Point of interest",
-  qr: "QR",
 };
 
 const nodeKindDescriptions: Record<string, string> = {
   point: "Routing node used to shape paths between destinations.",
   portal: "Connection node for stairs, elevators, entrances, and exits.",
   poi: "Searchable destination that can carry labels, categories, and keywords.",
-  qr: "Physical QR marker tied to a known map location.",
 };
 
 type FieldProps = {
@@ -335,49 +332,26 @@ export const EditorInspectorPanel = () => {
                     </>
                   ) : null}
 
-                  {editor.selectedNode.kind === "qr" ? (
-                    <>
-                      <Field label="Code" hint="Unique QR identifier">
-                        <input
-                          className={inputClassName}
-                          value={editor.selectedNode.data.code}
-                          onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                            editor.updateSelectedNode((node) =>
-                              node.kind === "qr"
-                                ? {
-                                    ...node,
-                                    data: {
-                                      ...node.data,
-                                      code: event.target.value,
-                                    },
-                                  }
-                                : node,
-                            )
-                          }
-                        />
-                      </Field>
-
-                      <Field label="Label" hint="Optional human-readable name">
-                        <input
-                          className={inputClassName}
-                          value={editor.selectedNode.data.label ?? ""}
-                          onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                            editor.updateSelectedNode((node) =>
-                              node.kind === "qr"
-                                ? {
-                                    ...node,
-                                    data: {
-                                      ...node.data,
-                                      label: event.target.value || undefined,
-                                    },
-                                  }
-                                : node,
-                            )
-                          }
-                        />
-                      </Field>
-                    </>
-                  ) : null}
+                  <label className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                    <span>
+                      <span className="block text-sm font-medium text-slate-900">
+                        Has QR code
+                      </span>
+                      <span className="block text-xs text-slate-500">
+                        A scannable QR sticker is placed at this node.
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={editor.selectedNode.hasQr ?? false}
+                      onChange={() =>
+                        editor.updateSelectedNode((node) => ({
+                          ...node,
+                          hasQr: !(node.hasQr ?? false),
+                        }))
+                      }
+                    />
+                  </label>
 
                   {editor.selectedNode.kind === "portal" ? (
                     <Field
@@ -414,6 +388,22 @@ export const EditorInspectorPanel = () => {
 
                 {editor.selectedNode.kind === "portal" ? (
                   <PortalConnections node={editor.selectedNode} />
+                ) : null}
+
+                {editor.selectedNode.hasQr ? (
+                  <QrExportCard
+                    buildingId={editor.map.buildingId}
+                    floorId={editor.map.floorId}
+                    nodeId={editor.selectedNode.id}
+                    label={
+                      editor.selectedNode.kind === "poi"
+                        ? editor.selectedNode.data.label
+                        : editor.selectedNode.kind === "portal"
+                          ? editor.selectedNode.data.portalKind
+                          : undefined
+                    }
+                    isPersisted={!editor.selectedNode.id.endsWith("-temp")}
+                  />
                 ) : null}
 
                 <PanelCard title="Node actions">

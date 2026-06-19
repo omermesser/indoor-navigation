@@ -120,10 +120,10 @@ function computeInitialView(
 
 // Source-space point to center the view on for a selected place.
 function placeSourcePoint(
-  place: { kind: "room" | "poi"; id: string; nodeId?: string },
+  place: { kind: "room" | "poi" | "qr"; id: string; nodeId?: string },
   map: FloorMap,
 ): Pt | null {
-  if (place.kind === "poi" && place.nodeId) {
+  if ((place.kind === "poi" || place.kind === "qr") && place.nodeId) {
     const n = map.nodes.find((nn) => nn.id === place.nodeId);
     return n ? n.position : null;
   }
@@ -289,7 +289,7 @@ export default function HomeScreen() {
         ? floorMap.rooms.some((r) => r.id === place.id)
         : !!place.nodeId && floorMap.nodes.some((n) => n.id === place.nodeId));
     setPinPlace(
-      placeHere && place
+      placeHere && place && place.kind !== "qr"
         ? { id: place.id, kind: place.kind, nodeId: place.nodeId }
         : null,
     );
@@ -564,12 +564,25 @@ export default function HomeScreen() {
             hasMissingFloors={hasMissingFloors}
           />
 
-          <Pressable
-            style={styles.searchButton}
-            onPress={() => router.push("/search")}
-          >
-            <IconSymbol name="magnifyingglass" size={18} color="#ffffff" />
-          </Pressable>
+          <View style={styles.topRowActions}>
+            <Pressable
+              style={styles.searchButton}
+              onPress={() => router.push("/scan")}
+              accessibilityLabel="Scan a QR code to set your location"
+            >
+              <IconSymbol
+                name="qrcode.viewfinder"
+                size={18}
+                color="#ffffff"
+              />
+            </Pressable>
+            <Pressable
+              style={styles.searchButton}
+              onPress={() => router.push("/search")}
+            >
+              <IconSymbol name="magnifyingglass" size={18} color="#ffffff" />
+            </Pressable>
+          </View>
         </View>
 
         <View style={styles.navBar}>
@@ -939,6 +952,11 @@ const styles = StyleSheet.create({
     bottom: 12,
     left: 12,
     zIndex: 10,
+    alignItems: "center",
+    gap: 8,
+  },
+  topRowActions: {
+    flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },

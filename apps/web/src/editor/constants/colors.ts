@@ -17,8 +17,6 @@ export const getNodeFillColor = (
 
   // Default colors by node kind
   switch (kind) {
-    case "qr":
-      return "#2563eb";
     case "poi":
       return "#059669";
     case "point":

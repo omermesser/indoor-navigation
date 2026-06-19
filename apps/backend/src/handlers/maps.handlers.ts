@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { badRequest, notFound } from "../errors.js";
 import { BuildingModel, FloorModel } from "../models/building-floor.js";
-import { NodeModel, PoiModel, QrModel, PortalModel } from "../models/node.js";
+import { NodeModel, PoiModel, PortalModel } from "../models/node.js";
 import { EdgeModel, WallModel, RoomModel } from "../models/map-entities.js";
 import {
   FloorSchema,
@@ -33,14 +33,6 @@ async function getAggregatedNodes(floorId: string): Promise<MapNode[]> {
     },
     {
       $lookup: {
-        from: "qrAnchors",
-        localField: "_id",
-        foreignField: "nodeId",
-        as: "qrData",
-      },
-    },
-    {
-      $lookup: {
         from: "portals",
         localField: "_id",
         foreignField: "nodeId",
@@ -56,10 +48,6 @@ async function getAggregatedNodes(floorId: string): Promise<MapNode[]> {
               {
                 case: { $eq: ["$kind", "poi"] },
                 then: { $arrayElemAt: ["$poiData", 0] },
-              },
-              {
-                case: { $eq: ["$kind", "qr"] },
-                then: { $arrayElemAt: ["$qrData", 0] },
               },
               {
                 case: { $eq: ["$kind", "portal"] },
@@ -92,7 +80,6 @@ async function getAggregatedNodes(floorId: string): Promise<MapNode[]> {
         _id: 0,
         __v: 0,
         poiData: 0,
-        qrData: 0,
         portalData: 0,
         "data._id": 0,
         "data.__v": 0,
@@ -318,7 +305,6 @@ export const deleteFloor = async (
 
   await Promise.all([
     PoiModel.deleteMany({ nodeId: { $in: nodeIds } }),
-    QrModel.deleteMany({ nodeId: { $in: nodeIds } }),
     PortalModel.deleteMany({ nodeId: { $in: nodeIds } }),
     // Removes same-floor edges and cross-floor portal edges touching this floor.
     EdgeModel.deleteMany({ floorIds: floorId }),

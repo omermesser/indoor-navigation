@@ -16,7 +16,7 @@ npm run build --workspace=apps/backend
 npm run start --workspace=apps/backend
 ```
 
-To seed a tiny hardcoded dataset (without QR anchors):
+To seed a tiny hardcoded dataset:
 
 ```bash
 npm run seed:tiny --workspace=apps/backend
@@ -29,10 +29,9 @@ npm run seed:tiny --workspace=apps/backend
 - `GET /api/buildings/:buildingId/floors`
 - `GET /api/floors/:floorId/map-base`
 - `GET /api/floors/:floorId/pois`
-- `GET /api/floors/:floorId/anchors`
 - `GET /api/floors/:floorId/map`
 
-The `map` endpoint returns the editor-style `FloorMap` payload, including nodes, edges, walls, rooms, POIs, and QR anchors.
+The `map` endpoint returns the editor-style `FloorMap` payload, including nodes, edges, walls, rooms, and POIs. Any node may carry a `hasQr` flag marking that a scannable QR sticker is placed at it.
 
 ### Collection Assumptions
 
@@ -43,7 +42,6 @@ The API currently reads these MongoDB collections:
 - `nodes`
 - `edges`
 - `pois`
-- `qrAnchors`
 
 It expects normalized documents with `id` fields used as cross-collection references (`buildingId`, `floorId`, `nodeId`, etc.).
 

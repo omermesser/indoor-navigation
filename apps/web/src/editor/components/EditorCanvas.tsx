@@ -15,7 +15,7 @@ import { formatDistance } from "../constants/editor.constants";
 import { distanceBetween } from "../utils/geometry";
 import { snapPointToGridWithOffset } from "../utils/grid";
 
-const NODE_TOOLS = ["point", "portal", "poi", "qr"] as const;
+const NODE_TOOLS = ["point", "portal", "poi"] as const;
 const isNodeTool = (tool: string): tool is (typeof NODE_TOOLS)[number] =>
   NODE_TOOLS.includes(tool as (typeof NODE_TOOLS)[number]);
 

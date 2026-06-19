@@ -61,7 +61,7 @@ app.use(
 
 if (config.seedOnStartup) {
   await seedTinyMapData();
-  console.log("Tiny seed applied (without qr anchors)");
+  console.log("Tiny seed applied");
 }
 
 const server = app.listen(port, () => {

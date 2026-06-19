@@ -1,7 +1,7 @@
 import type { ID, MapNode, Point } from "@indoor/map-types";
 import { DEFAULT_PORTAL_KIND, makeId } from "../constants/editor.constants";
 
-export type AddableNodeKind = "point" | "portal" | "poi" | "qr";
+export type AddableNodeKind = "point" | "portal" | "poi";
 
 export const createNodeBase = (
   floorId: ID,
@@ -12,6 +12,7 @@ export const createNodeBase = (
   floorId,
   position,
   kind,
+  hasQr: false,
 });
 
 export const createNodeData = {
@@ -26,11 +27,6 @@ export const createNodeData = {
     nodeId,
     label: "POI",
     keywords: [],
-  }),
-  qr: (nodeId: ID) => ({
-    id: makeId("qr"),
-    nodeId,
-    code: `QR-${Math.floor(Math.random() * 10_000)}`,
   }),
 } satisfies {
   [K in AddableNodeKind]: (nodeId: ID) => Extract<MapNode, { kind: K }>["data"];
@@ -60,10 +56,6 @@ export const getNodeSummary = (node: MapNode | null): string => {
 
   if (node.kind === "poi") {
     return node.data.label || "poi";
-  }
-
-  if (node.kind === "qr") {
-    return node.data.label || node.data.code || "qr";
   }
 
   return node.kind;
