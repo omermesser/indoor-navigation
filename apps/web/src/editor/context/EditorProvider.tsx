@@ -1,13 +1,22 @@
 import { useMemo, useState, useEffect, type ReactNode } from "react";
-import type {
-  FloorMap,
-  ID,
-  MapEdge,
-  MapNode,
-  Point,
-  Room,
-  Wall,
+import {
+  DEFAULT_TRANSITION_METERS,
+  type Floor,
+  type FloorMap,
+  type ID,
+  type MapEdge,
+  type MapNode,
+  type PortalNode,
+  type Point,
+  type Room,
+  type Wall,
 } from "@indoor/map-types";
+
+export type FloorInput = {
+  name: string;
+  level: number;
+  metersPerPixel: number;
+};
 import type { Selection, Tool } from "../types";
 import { INITIAL_FLOOR_MAP, makeId } from "../constants/editor.constants";
 import { distanceBetween, polygonAreaInPixels } from "../utils/geometry";
@@ -22,6 +31,7 @@ import { EditorContext, type EditorContextType } from "./EditorContext";
 
 export const EditorProvider = ({ children }: { children: ReactNode }) => {
   const [map, setMap] = useState<FloorMap>(INITIAL_FLOOR_MAP);
+  const [floors, setFloors] = useState<Floor[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const [activeTool, setActiveToolState] = useState<Tool>("select");
@@ -46,11 +56,21 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
     setSelectionState,
   });
 
-  // Load initial map
+  // Bootstrap: load the first building's floors, then its lowest-level floor.
   useEffect(() => {
-    async function loadMap() {
+    async function bootstrap() {
       try {
-        const floorMap = await api.fetchFloorMap("661f00000000000000000002");
+        const buildings = await api.fetchBuildings();
+        const building = buildings[0];
+        if (!building) throw new Error("No buildings found");
+
+        const floorList = await api.fetchFloors(building.id);
+        const sorted = [...floorList].sort((a, b) => a.level - b.level);
+        setFloors(sorted);
+
+        const first = sorted[0];
+        if (!first) throw new Error("No floors found");
+        const floorMap = await api.fetchFloorMap(first.id);
         setMap(floorMap);
       } catch (error) {
         console.error("Failed to load map:", error);
@@ -58,7 +78,7 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
         setIsLoading(false);
       }
     }
-    loadMap();
+    bootstrap();
   }, []);
 
   // Derived state
@@ -147,6 +167,7 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
       id: makeId("edge"),
       kind: "walk",
       floorId: map.floorId,
+      floorIds: [map.floorId],
       fromNodeId,
       toNodeId,
       distanceMeters,
@@ -375,9 +396,120 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
     setCanvasResetTrigger((prev) => prev + 1);
   };
 
+  // --- Floor management ---
+
+  const loadFloor = (floorId: ID) => {
+    if (floorId === map.floorId) {
+      return;
+    }
+    setIsLoading(true);
+    setSelectionState({ entity: "none" });
+    setDraftPoints([]);
+    setEdgeStartNodeId(null);
+
+    api
+      .fetchFloorMap(floorId)
+      .then((floorMap) => {
+        setMap(floorMap);
+        triggerCanvasReset();
+      })
+      .catch((error) => console.error("Failed to load floor:", error))
+      .finally(() => setIsLoading(false));
+  };
+
+  // Keep the floor controls disabled for the whole create/delete span (the
+  // POST/DELETE round-trip plus the floor load that follows). loadFloor clears
+  // isLoading in its finally; paths that don't load a floor clear it themselves.
+  const createFloor = async (input: FloorInput) => {
+    setIsLoading(true);
+    try {
+      const floor = await trackSave(api.createFloor(map.buildingId, input));
+      setFloors((prev) =>
+        [...prev, floor].sort((a, b) => a.level - b.level),
+      );
+      loadFloor(floor.id);
+    } catch (error) {
+      console.error("Failed to create floor:", error);
+      setIsLoading(false);
+    }
+  };
+
+  const deleteFloor = async (floorId: ID) => {
+    setIsLoading(true);
+    try {
+      await trackSave(api.deleteFloor(floorId));
+      const remaining = floors.filter((floor) => floor.id !== floorId);
+      setFloors(remaining);
+      if (floorId === map.floorId && remaining[0]) {
+        loadFloor(remaining[0].id);
+      } else {
+        setIsLoading(false);
+      }
+    } catch (error) {
+      console.error("Failed to delete floor:", error);
+      setIsLoading(false);
+    }
+  };
+
+  // --- Portal connections (cross-floor edges) ---
+
+  const createPortalLink = (
+    fromPortalId: ID,
+    targetFloorId: ID,
+    toPortalId: ID,
+  ) => {
+    const alreadyLinked = map.edges.some(
+      (edge) =>
+        edge.kind === "portal" &&
+        ((edge.fromNodeId === fromPortalId && edge.toNodeId === toPortalId) ||
+          (edge.fromNodeId === toPortalId && edge.toNodeId === fromPortalId)),
+    );
+    if (alreadyLinked) {
+      return;
+    }
+
+    const edge: MapEdge = {
+      id: makeId("edge"),
+      kind: "portal",
+      floorId: map.floorId,
+      floorIds: [map.floorId, targetFloorId],
+      fromNodeId: fromPortalId,
+      toNodeId: toPortalId,
+      distanceMeters: DEFAULT_TRANSITION_METERS,
+    };
+    const tempId = edge.id;
+
+    setMap((current) => ({
+      ...current,
+      edges: [...current.edges, edge],
+    }));
+
+    syncEdge(tempId, edge, (finalEdge) =>
+      api.createEdge(map.floorId, finalEdge),
+    );
+  };
+
+  const removePortalLink = (edgeId: ID) => {
+    setMap((current) => ({
+      ...current,
+      edges: current.edges.filter((edge) => edge.id !== edgeId),
+    }));
+    syncDelete(edgeId, api.deleteEdge);
+  };
+
+  // Portals on a given floor (current floor from memory, others fetched fresh).
+  const fetchFloorPortals = async (floorId: ID): Promise<PortalNode[]> => {
+    const nodes =
+      floorId === map.floorId
+        ? map.nodes
+        : (await api.fetchFloorMap(floorId)).nodes;
+    return nodes.filter((node): node is PortalNode => node.kind === "portal");
+  };
+
   const value: EditorContextType = {
     // State
     map,
+    floors,
     activeTool,
     selection,
     isInspectorOpen,
@@ -419,6 +551,16 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
     setMapName,
     setMetersPerPixel,
     syncEntity,
+
+    // Floor management
+    loadFloor,
+    createFloor,
+    deleteFloor,
+
+    // Portal connections
+    createPortalLink,
+    removePortalLink,
+    fetchFloorPortals,
 
     // Utilities
     clearDraftState,

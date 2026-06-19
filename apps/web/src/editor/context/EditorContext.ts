@@ -1,9 +1,11 @@
 import { createContext, useContext } from "react";
 import type {
+  Floor,
   FloorMap,
   ID,
   MapEdge,
   MapNode,
+  PortalNode,
   Point,
   Room,
   Wall,
@@ -11,12 +13,14 @@ import type {
 import type { Selection, Tool } from "../types";
 import type { EntityType, SyncStatus } from "../hooks/useMapSync";
 import type { AddableNodeKind } from "./editor-context.utils";
+import type { FloorInput } from "./EditorProvider";
 
 export type { EntityType, SyncStatus };
 
 export type EditorContextType = {
   // State
   map: FloorMap;
+  floors: Floor[];
   activeTool: Tool;
   selection: Selection;
   isInspectorOpen: boolean;
@@ -62,6 +66,20 @@ export type EditorContextType = {
     entity: MapNode | MapEdge | Wall | Room,
     debounceMs?: number,
   ) => void;
+
+  // Floor management
+  loadFloor: (floorId: ID) => void;
+  createFloor: (input: FloorInput) => Promise<void>;
+  deleteFloor: (floorId: ID) => Promise<void>;
+
+  // Portal connections
+  createPortalLink: (
+    fromPortalId: ID,
+    targetFloorId: ID,
+    toPortalId: ID,
+  ) => void;
+  removePortalLink: (edgeId: ID) => void;
+  fetchFloorPortals: (floorId: ID) => Promise<PortalNode[]>;
 
   // Utilities
   clearDraftState: () => void;

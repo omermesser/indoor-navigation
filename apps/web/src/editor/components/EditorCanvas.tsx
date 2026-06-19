@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Circle, Layer, Line, Stage } from "react-konva";
 import type { KonvaEventObject } from "konva/lib/Node";
 import type { Stage as KonvaStage } from "konva/lib/Stage";
@@ -48,6 +48,18 @@ export const EditorCanvas = () => {
   } | null>(null);
 
   const stageSize = useStageSize(containerRef);
+
+  // Portal node ids that have at least one cross-floor connection (portal edge).
+  const connectedPortalIds = useMemo(() => {
+    const ids = new Set<ID>();
+    for (const edge of editor.map.edges) {
+      if (edge.kind === "portal") {
+        ids.add(edge.fromNodeId);
+        ids.add(edge.toNodeId);
+      }
+    }
+    return ids;
+  }, [editor.map.edges]);
 
   // Handle canvas reset trigger
   useEffect(() => {
@@ -661,12 +673,15 @@ export const EditorCanvas = () => {
                 editor.selection.entity === "node" &&
                 editor.selection.id === node.id;
               const isEdgeStart = editor.edgeStartNodeId === node.id;
+              const isDisconnectedPortal =
+                node.kind === "portal" && !connectedPortalIds.has(node.id);
               return (
                 <NodeItem
                   key={node.id}
                   node={node}
                   isSelected={isSelected}
                   isEdgeStart={isEdgeStart}
+                  isDisconnectedPortal={isDisconnectedPortal}
                   draggable={editor.activeTool === "select"}
                   onDragStart={(event) => handleNodeDragStart(event, node.id)}
                   onDragMove={(event) => handleNodeDragMove(event, node.id)}

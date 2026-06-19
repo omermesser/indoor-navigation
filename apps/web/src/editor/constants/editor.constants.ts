@@ -53,6 +53,7 @@ export const INITIAL_FLOOR_MAP: FloorMap = {
       id: "edge-a-b",
       kind: "walk",
       floorId: "Ground Floor",
+      floorIds: ["Ground Floor"],
       fromNodeId: "node-a",
       toNodeId: "node-b",
       distanceMeters: 10,

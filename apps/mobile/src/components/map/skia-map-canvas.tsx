@@ -35,6 +35,8 @@ interface SkiaMapCanvasProps {
   route?: NavigationRoute | null;
   pinPlace?: PinTarget | null;
   startPin?: PinTarget | null;
+  /** Portal node id to highlight as the floor-transition point for this floor. */
+  highlightPortalId?: string | null;
 }
 
 type Position = { x: number; y: number };
@@ -164,6 +166,7 @@ export default function SkiaMapCanvas({
   route = null,
   pinPlace = null,
   startPin = null,
+  highlightPortalId = null,
 }: SkiaMapCanvasProps) {
   const { scale, angle, tx, ty } = transform;
 
@@ -233,11 +236,12 @@ export default function SkiaMapCanvas({
         if (pin.kind === "poi" && pin.nodeId) return nodeLookup.get(pin.nodeId) ?? null;
         return null;
       };
-      const startCenter = routePositions[0] ?? centerFor(startPin);
-      const endCenter =
-        routePositions.length >= 2
-          ? routePositions[routePositions.length - 1]
-          : centerFor(pinPlace);
+      // Pins are per-floor: the green start pin shows only on the start floor and
+      // the red destination pin only on the destination floor. They are NOT derived
+      // from the route endpoints — on an intermediate floor those endpoints are
+      // transition portals, not the real origin/destination.
+      const startCenter = centerFor(startPin);
+      const endCenter = centerFor(pinPlace);
 
       const maxChars = Math.max(
         4,
@@ -393,6 +397,9 @@ export default function SkiaMapCanvas({
                         ? "#7c3aed"
                         : "#374151",
                 },
+                marker.id === highlightPortalId
+                  ? { borderWidth: 3, borderColor: "#f59e0b" }
+                  : null,
               ]}
             >
               <Image

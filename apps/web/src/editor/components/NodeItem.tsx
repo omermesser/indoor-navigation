@@ -30,6 +30,7 @@ type Props = {
   node: MapNode;
   isSelected: boolean;
   isEdgeStart: boolean;
+  isDisconnectedPortal?: boolean;
   draggable: boolean;
   onDragStart: (event: KonvaEventObject<DragEvent>) => void;
   onDragMove: (event: KonvaEventObject<DragEvent>) => void;
@@ -41,6 +42,7 @@ export const NodeItem = ({
   node,
   isSelected,
   isEdgeStart,
+  isDisconnectedPortal = false,
   draggable,
   onDragStart,
   onDragMove,
@@ -75,6 +77,17 @@ export const NodeItem = ({
           text={nodeText}
           fill="#0f172a"
           fontSize={13}
+          listening={false}
+        />
+      ) : null}
+      {isDisconnectedPortal ? (
+        <Text
+          x={radius - 2}
+          y={-radius - 16}
+          text="⚠"
+          fill="#d97706"
+          fontSize={15}
+          fontStyle="bold"
           listening={false}
         />
       ) : null}
