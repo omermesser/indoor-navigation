@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 
 import SkiaMapCanvas from "@/src/components/map/skia-map-canvas";
+import { StaleDataBadge } from "@/src/components/StaleDataBadge";
 import { useMapBootstrap } from "@/src/hooks/use-map-bootstrap";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
@@ -144,7 +145,19 @@ export default function HomeScreen() {
   const router = useRouter();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { status, errorMessage, floorMap, floors, floor, reload, selectFloor } = useMapBootstrap();
+  const {
+    status,
+    errorMessage,
+    floorMap,
+    floors,
+    floor,
+    graph,
+    loadSettled,
+    usingCachedData,
+    hasMissingFloors,
+    reload,
+    selectFloor,
+  } = useMapBootstrap();
   const { place, setPlace, start, setStart } = useSelectedPlace();
   const [showRoute, setShowRoute] = useState(true);
   const [floorPickerVisible, setFloorPickerVisible] = useState(false);
@@ -252,21 +265,17 @@ export default function HomeScreen() {
     applyView(initial);
   };
 
-  // Switch to the destination's floor when a place is selected.
+  // Pick the floor to display: in route mode (start + destination) begin on the
+  // start floor and let the user step through floors via the picker; otherwise show
+  // whichever endpoint was just selected. (Switches only when the target differs,
+  // so manual floor changes during navigation aren't yanked back.)
   useEffect(() => {
-    if (!place) return;
-    const targetFloor = floors.find((f) => f.id === place.floorId);
-    if (targetFloor && floor?.id !== place.floorId) selectFloor(targetFloor);
+    const target = start ?? place;
+    if (!target) return;
+    const targetFloor = floors.find((f) => f.id === target.floorId);
+    if (targetFloor && floor?.id !== target.floorId) selectFloor(targetFloor);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [place]);
-
-  // Switch to the start's floor when a starting point is selected.
-  useEffect(() => {
-    if (!start) return;
-    const targetFloor = floors.find((f) => f.id === start.floorId);
-    if (targetFloor && floor?.id !== start.floorId) selectFloor(targetFloor);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [start]);
+  }, [start, place]);
 
   // Once the relevant floor is loaded, show the destination pin and frame the
   // most recent selection (destination preferred, else start) in the viewport.
@@ -394,10 +403,10 @@ export default function HomeScreen() {
     [panGesture, pinchGesture, rotationGesture],
   );
 
-  // Compute the navigation route on-device from the selected start + destination.
-  // Same-floor only for now — multi-floor routing comes later.
-  // Kept as state + effect (with an isRouting flag) so a loading state is ready
-  // for when pathfinding becomes asynchronous.
+  // Compute the navigation route on-device against the whole-building graph
+  // (the union of every floor). findRoute is floor-agnostic, so cross-floor routes
+  // traverse the portal edges automatically. The isRouting flag keeps a loading
+  // state ready for when this becomes async.
   const [computedRoute, setComputedRoute] =
     useState<ReturnType<typeof findRoute>>(null);
   const [isRouting, setIsRouting] = useState(false);
@@ -414,14 +423,8 @@ export default function HomeScreen() {
         ? place.id
         : place.nodeId
       : undefined;
-    const sameFloor =
-      !!floorMap &&
-      !!start &&
-      !!place &&
-      start.floorId === floorMap.floorId &&
-      place.floorId === floorMap.floorId;
 
-    if (!floorMap || !sameFloor || !fromId || !toId || fromId === toId) {
+    if (!fromId || !toId || fromId === toId || graph.nodes.length === 0) {
       setComputedRoute(null);
       setIsRouting(false);
       return;
@@ -429,10 +432,77 @@ export default function HomeScreen() {
 
     setIsRouting(true);
     setComputedRoute(
-      findRoute(floorMap.nodes, floorMap.edges, floorMap.rooms, fromId, toId),
+      findRoute(graph.nodes, graph.edges, graph.rooms, fromId, toId),
     );
     setIsRouting(false);
-  }, [floorMap, start, place]);
+  }, [graph, start, place]);
+
+  // Group the (possibly cross-floor) route into per-floor segments. The last node
+  // of each non-final segment is the portal taken to reach the next floor.
+  const nodeFloorById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const node of graph.nodes) map.set(node.id, node.floorId);
+    return map;
+  }, [graph.nodes]);
+
+  const portalKindById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const node of graph.nodes) {
+      if (node.kind === "portal") map.set(node.id, node.data.portalKind);
+    }
+    return map;
+  }, [graph.nodes]);
+
+  const segments = useMemo(() => {
+    const ids = computedRoute?.nodeIds ?? [];
+    const segs: {
+      floorId: string;
+      nodeIds: string[];
+      toFloorId?: string;
+      portalNodeId?: string;
+      portalKind?: string;
+    }[] = [];
+    for (const id of ids) {
+      const floorId = nodeFloorById.get(id);
+      if (!floorId) continue;
+      const last = segs[segs.length - 1];
+      if (last && last.floorId === floorId) last.nodeIds.push(id);
+      else segs.push({ floorId, nodeIds: [id] });
+    }
+    for (let i = 0; i < segs.length - 1; i++) {
+      const portalNodeId = segs[i].nodeIds[segs[i].nodeIds.length - 1];
+      segs[i].portalNodeId = portalNodeId;
+      segs[i].portalKind = portalKindById.get(portalNodeId);
+      segs[i].toFloorId = segs[i + 1].floorId;
+    }
+    return segs;
+  }, [computedRoute, nodeFloorById, portalKindById]);
+
+  const currentSegment = useMemo(
+    () => segments.find((s) => s.floorId === floorMap?.floorId) ?? null,
+    [segments, floorMap],
+  );
+  // Only the displayed floor's slice is drawn (avoids stray lines between
+  // non-adjacent same-floor nodes when a route re-enters a floor).
+  const currentFloorRoute = currentSegment
+    ? { nodeIds: currentSegment.nodeIds }
+    : null;
+
+  const floorNameById = useMemo(
+    () => new Map(floors.map((f) => [f.id, f.name])),
+    [floors],
+  );
+  const isMultiFloor = segments.length > 1;
+  const routeSequenceText = segments
+    .map((s) => floorNameById.get(s.floorId) ?? s.floorId)
+    .join(" → ");
+  // While floors are still loading in the background, a cross-floor route may not
+  // be computable yet — hold off on "no route" until the load has settled (every
+  // floor fetched, fell back to cache, or was given up).
+  const preparingRoutes =
+    !!start && !!place && !loadSettled && !computedRoute;
+  const noRouteFound =
+    !!start && !!place && loadSettled && !isRouting && !computedRoute;
 
   // Show the selected start on the current floor (green marker), even before a
   // destination is chosen.
@@ -447,9 +517,6 @@ export default function HomeScreen() {
       ? { id: start.id, kind: "poi" as const, nodeId: start.nodeId }
       : null;
   }, [start, floorMap]);
-
-  const isDifferentFloorNav =
-    !!start && !!place && start.floorId !== place.floorId;
 
   const clearNavigation = () => {
     setStart(null);
@@ -491,6 +558,11 @@ export default function HomeScreen() {
             <Text style={styles.floorIndicatorText}>{floor?.name ?? "—"}</Text>
             <Text style={styles.floorIndicatorChevron}>▾</Text>
           </Pressable>
+
+          <StaleDataBadge
+            usingCachedData={usingCachedData}
+            hasMissingFloors={hasMissingFloors}
+          />
 
           <Pressable
             style={styles.searchButton}
@@ -541,11 +613,29 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {isDifferentFloorNav ? (
+        {isMultiFloor && computedRoute ? (
           <View style={styles.navHint}>
             <Text style={styles.navHintText}>
-              Start and destination are on different floors — multi-floor
-              routing is coming soon.
+              Route crosses {segments.length} floors: {routeSequenceText}
+              {currentSegment?.toFloorId
+                ? ` · take the ${currentSegment.portalKind} to ${floorNameById.get(currentSegment.toFloorId)}`
+                : ""}
+            </Text>
+          </View>
+        ) : null}
+
+        {preparingRoutes ? (
+          <View style={styles.navHint}>
+            <Text style={styles.navHintText}>
+              Preparing routes — loading floors…
+            </Text>
+          </View>
+        ) : null}
+
+        {noRouteFound ? (
+          <View style={styles.navHint}>
+            <Text style={styles.navHintText}>
+              No route found between these points.
             </Text>
           </View>
         ) : null}
@@ -554,6 +644,21 @@ export default function HomeScreen() {
           <View style={styles.loadingBadge}>
             <ActivityIndicator size="small" color="#174c8f" />
             <Text style={styles.loadingBadgeText}>Loading map data...</Text>
+          </View>
+        ) : null}
+
+        {status === "success" && !floorMap && !loadSettled ? (
+          <View style={styles.loadingBadge}>
+            <ActivityIndicator size="small" color="#174c8f" />
+            <Text style={styles.loadingBadgeText}>Loading floor…</Text>
+          </View>
+        ) : null}
+
+        {status === "success" && !floorMap && loadSettled ? (
+          <View style={styles.navHint}>
+            <Text style={styles.navHintText}>
+              This floor isn’t available offline yet.
+            </Text>
           </View>
         ) : null}
 
@@ -608,9 +713,12 @@ export default function HomeScreen() {
               floorMap={floorMap}
               transform={{ scale, angle, tx, ty }}
               baseScale={baseScale}
-              route={showRoute ? computedRoute : null}
+              route={showRoute ? currentFloorRoute : null}
               pinPlace={pinPlace}
               startPin={startPin}
+              highlightPortalId={
+                showRoute ? (currentSegment?.portalNodeId ?? null) : null
+              }
             />
           </View>
         </GestureDetector>

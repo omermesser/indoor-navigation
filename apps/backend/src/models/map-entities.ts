@@ -15,6 +15,9 @@ const transform = {
 const EdgeSchema = new mongoose.Schema(
   {
     floorId: { type: String, required: true, index: true },
+    // Floors this edge touches. Same-floor → [floorId]; cross-floor → [from, to].
+    // Multikey index so a floor's edges (incl. cross-floor links) are an indexed lookup.
+    floorIds: { type: [String], required: true, index: true },
     fromNodeId: { type: String, required: true },
     toNodeId: { type: String, required: true },
     distanceMeters: { type: Number, required: true },

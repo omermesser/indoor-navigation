@@ -20,6 +20,7 @@ import {
   PoiNodeDataSchema,
   QrNodeDataSchema,
   PortalNodeDataSchema,
+  DEFAULT_TRANSITION_METERS,
 } from "@indoor/map-types";
 
 // --- Localized Schemas for Validation ---
@@ -30,7 +31,12 @@ const CreateMapNodeSchema = z.discriminatedUnion("kind", [
   QrNodeSchema.omit({ id: true, floorId: true }),
   PortalNodeSchema.omit({ id: true, floorId: true }),
 ]);
-const CreateEdgeSchema = MapEdgeSchema.omit({ id: true, distanceMeters: true });
+// floorIds + distanceMeters are derived server-side from the two endpoint nodes.
+const CreateEdgeSchema = MapEdgeSchema.omit({
+  id: true,
+  distanceMeters: true,
+  floorIds: true,
+});
 const CreateWallSchema = WallSchema.omit({ id: true });
 const CreateRoomSchema = RoomSchema.omit({ id: true });
 
@@ -192,7 +198,10 @@ export const updateNode = async (
         const otherNodeId =
           edge.fromNodeId === node.id ? edge.toNodeId : edge.fromNodeId;
         const otherNode = await NodeModel.findById(otherNodeId);
-        if (otherNode) {
+        // Skip cross-floor (portal) edges: their endpoints live in different
+        // coordinate spaces, so pixel distance does not apply — keep the
+        // transition cost untouched.
+        if (otherNode && otherNode.floorId === node.floorId) {
           edge.distanceMeters =
             distanceBetween(node.position, otherNode.position) *
             floor.metersPerPixel;
@@ -248,11 +257,19 @@ export const createEdge = async (
     badRequest("Floor not found");
   }
 
-  const distanceMeters =
-    distanceBetween(fromNode.position, toNode.position) * floor.metersPerPixel;
+  const isCrossFloor = fromNode!.floorId !== toNode!.floorId;
+  // Cross-floor (portal) edges connect different coordinate spaces, so pixel
+  // distance is meaningless — use a transition cost. Same-floor uses real distance.
+  const distanceMeters = isCrossFloor
+    ? DEFAULT_TRANSITION_METERS
+    : distanceBetween(fromNode!.position, toNode!.position) *
+      floor!.metersPerPixel;
+
+  const floorIds = [...new Set([fromNode!.floorId, toNode!.floorId])];
 
   const edgeDoc = new EdgeModel({
     ...edgeInput,
+    floorIds,
     distanceMeters,
   });
 

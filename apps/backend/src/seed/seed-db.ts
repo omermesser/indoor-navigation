@@ -4,6 +4,7 @@ import { FloorModel } from "../models/building-floor.js";
 import { NodeModel, PoiModel, QrModel, PortalModel } from "../models/node.js";
 import { EdgeModel, WallModel, RoomModel } from "../models/map-entities.js";
 import { distanceBetween } from "../lib/geometry.js";
+import { DEFAULT_TRANSITION_METERS } from "@indoor/map-types";
 import {
   seededBuildings,
   seededEdges,
@@ -15,23 +16,41 @@ import {
   seededWalls,
 } from "./tiny-seed.js";
 
-// Edges are seeded without distances; derive distanceMeters from the two node
-// positions and the floor's scale, mirroring the editor (editor.handlers.ts).
+// Edges are seeded without distances/floorIds; derive them from the two endpoints,
+// mirroring the editor (editor.handlers.ts). Same-floor edges measure pixel distance;
+// cross-floor portal edges use a transition cost and carry both floors in floorIds.
 function edgesWithComputedDistances(): any[] {
   const positionByNodeId = new Map<string, { x: number; y: number }>(
     seededNodes.map((node) => [node.id, node.position]),
+  );
+  const floorIdByNodeId = new Map<string, string>(
+    seededNodes.map((node) => [node.id, node.floorId]),
   );
   const metersPerPixelByFloorId = new Map<string, number>(
     seededFloors.map((floor) => [floor.id, floor.metersPerPixel]),
   );
 
   return seededEdges.map((edge) => {
-    const from = positionByNodeId.get(edge.fromNodeId);
-    const to = positionByNodeId.get(edge.toNodeId);
-    const metersPerPixel = metersPerPixelByFloorId.get(edge.floorId) ?? 1;
-    const distanceMeters =
-      from && to ? distanceBetween(from, to) * metersPerPixel : 0;
-    return { ...edge, distanceMeters };
+    const fromFloorId = floorIdByNodeId.get(edge.fromNodeId);
+    const toFloorId = floorIdByNodeId.get(edge.toNodeId);
+    const floorId = edge.floorId ?? fromFloorId;
+    const floorIds = [
+      ...new Set([fromFloorId, toFloorId].filter(Boolean) as string[]),
+    ];
+    const isCrossFloor =
+      !!fromFloorId && !!toFloorId && fromFloorId !== toFloorId;
+
+    let distanceMeters = 0;
+    if (isCrossFloor) {
+      distanceMeters = DEFAULT_TRANSITION_METERS;
+    } else {
+      const from = positionByNodeId.get(edge.fromNodeId);
+      const to = positionByNodeId.get(edge.toNodeId);
+      const metersPerPixel = metersPerPixelByFloorId.get(floorId) ?? 1;
+      distanceMeters = from && to ? distanceBetween(from, to) * metersPerPixel : 0;
+    }
+
+    return { ...edge, floorId, floorIds, distanceMeters };
   });
 }
 

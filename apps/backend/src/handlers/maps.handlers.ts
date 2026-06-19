@@ -1,15 +1,17 @@
 import type { Request, Response } from "express";
-import { notFound } from "../errors.js";
+import { badRequest, notFound } from "../errors.js";
 import { BuildingModel, FloorModel } from "../models/building-floor.js";
 import { NodeModel, PoiModel, QrModel, PortalModel } from "../models/node.js";
 import { EdgeModel, WallModel, RoomModel } from "../models/map-entities.js";
-import type {
-  BuildingsResponse,
-  FloorsResponse,
-  FloorMap,
-  MapNode,
-  SearchResponse,
-  SearchResult,
+import {
+  FloorSchema,
+  type BuildingsResponse,
+  type FloorsResponse,
+  type FloorMap,
+  type Floor,
+  type MapNode,
+  type SearchResponse,
+  type SearchResult,
 } from "@indoor/map-types";
 
 // --- Helpers ---
@@ -123,6 +125,39 @@ export const getFloorsByBuilding = async (
   res.json({ floors });
 };
 
+type FloorLike = {
+  id: string;
+  buildingId: string;
+  name: string;
+  metersPerPixel: number;
+};
+
+// Assembles a single floor's full map (nodes incl. aggregated data, edges incl.
+// cross-floor portal edges touching this floor, walls, rooms).
+async function buildFloorMap(floor: FloorLike): Promise<FloorMap> {
+  const floorId = floor.id;
+  const [nodes, edges, walls, rooms] = await Promise.all([
+    getAggregatedNodes(floorId),
+    // Matches same-floor edges and cross-floor portal edges touching this floor
+    // (indexed multikey lookup on floorIds).
+    EdgeModel.find({ floorIds: floorId }),
+    WallModel.find({ floorId }),
+    RoomModel.find({ floorId }),
+  ]);
+
+  return {
+    id: floor.id,
+    buildingId: floor.buildingId,
+    floorId: floor.id,
+    name: floor.name,
+    metersPerPixel: floor.metersPerPixel,
+    nodes,
+    edges,
+    walls,
+    rooms,
+  };
+}
+
 export const getFloorMap = async (
   req: Request<{ floorId: string }>,
   res: Response<FloorMap>,
@@ -131,25 +166,7 @@ export const getFloorMap = async (
   const floor = await FloorModel.findOne({ _id: floorId });
   if (!floor) notFound(`Floor not found: ${floorId}`);
 
-  const [nodes, edges, walls, rooms] = await Promise.all([
-    getAggregatedNodes(floorId),
-    EdgeModel.find({ floorId }),
-    WallModel.find({ floorId }),
-    RoomModel.find({ floorId }),
-  ]);
-
-  const floorDoc = floor!;
-  res.json({
-    id: floorDoc.id,
-    buildingId: floorDoc.buildingId,
-    floorId: floorDoc.id,
-    name: floorDoc.name,
-    metersPerPixel: floorDoc.metersPerPixel,
-    nodes,
-    edges,
-    walls,
-    rooms,
-  });
+  res.json(await buildFloorMap(floor!));
 };
 
 export const searchPlaces = async (
@@ -233,4 +250,83 @@ export const searchPlaces = async (
   }
 
   res.json({ results });
+};
+
+// --- Floor CRUD ---
+
+const CreateFloorSchema = FloorSchema.omit({ id: true, buildingId: true });
+const UpdateFloorSchema = FloorSchema.omit({
+  id: true,
+  buildingId: true,
+}).partial();
+
+export const createFloor = async (
+  req: Request<{ buildingId: string }>,
+  res: Response<Floor>,
+) => {
+  const { buildingId } = req.params;
+  const building = await BuildingModel.findById(buildingId);
+  if (!building) notFound(`Building not found: ${buildingId}`);
+
+  const result = CreateFloorSchema.safeParse(req.body);
+  if (!result.success) {
+    badRequest(`Invalid floor data: ${result.error.message}`);
+  }
+
+  const floorDoc = new FloorModel({ ...result.data, buildingId });
+  await floorDoc.save();
+  res.status(201).json(floorDoc);
+};
+
+export const updateFloor = async (
+  req: Request<{ floorId: string }>,
+  res: Response<Floor>,
+) => {
+  const result = UpdateFloorSchema.safeParse(req.body);
+  if (!result.success) {
+    badRequest(`Invalid floor data: ${result.error.message}`);
+  }
+
+  const floor = await FloorModel.findOneAndUpdate(
+    { _id: req.params.floorId },
+    result.data,
+    { returnDocument: "after" },
+  );
+  if (!floor) notFound("Floor not found");
+  res.json(floor);
+};
+
+export const deleteFloor = async (
+  req: Request<{ floorId: string }>,
+  res: Response<void>,
+) => {
+  const { floorId } = req.params;
+  const floor = await FloorModel.findById(floorId);
+  if (!floor) notFound(`Floor not found: ${floorId}`);
+
+  // Refuse to delete a building's only floor.
+  const floorCount = await FloorModel.countDocuments({
+    buildingId: floor!.buildingId,
+  });
+  if (floorCount <= 1) {
+    badRequest("Cannot delete the building's only floor");
+  }
+
+  // Cascade delete everything scoped to this floor (mirrors the seed cleanup).
+  const nodes = await NodeModel.find({ floorId }, { _id: 1 });
+  const nodeIds = nodes.map((n) => n._id.toString());
+
+  await Promise.all([
+    PoiModel.deleteMany({ nodeId: { $in: nodeIds } }),
+    QrModel.deleteMany({ nodeId: { $in: nodeIds } }),
+    PortalModel.deleteMany({ nodeId: { $in: nodeIds } }),
+    // Removes same-floor edges and cross-floor portal edges touching this floor.
+    EdgeModel.deleteMany({ floorIds: floorId }),
+    NodeModel.deleteMany({ floorId }),
+    WallModel.deleteMany({ floorId }),
+    RoomModel.deleteMany({ floorId }),
+  ]);
+
+  await FloorModel.deleteOne({ _id: floorId });
+  res.status(204).end();
 };

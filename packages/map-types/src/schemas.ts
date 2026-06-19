@@ -100,10 +100,24 @@ export const FloorSchema = z.object({
 });
 export type Floor = z.infer<typeof FloorSchema>;
 
+/**
+ * Default cost (in meters) for traversing a cross-floor portal connection.
+ * A cross-floor edge connects portals in different coordinate spaces, so its
+ * length cannot be measured in pixels — this stands in until navigation tunes it.
+ */
+export const DEFAULT_TRANSITION_METERS = 5;
+
 export const MapEdgeSchema = z.object({
   id: z.string(),
-  kind: z.literal("walk"),
+  kind: z.enum(["walk", "portal"]),
+  /** Floor the edge was created from (drives the create route + same-floor distance). */
   floorId: z.string(),
+  /**
+   * The set of floors this edge touches. Same-floor edge → [floorId];
+   * cross-floor portal edge → [fromFloor, toFloor]. This is the field the
+   * backend queries on (indexed), so a cross-floor edge is returned for both floors.
+   */
+  floorIds: z.array(z.string()),
   fromNodeId: z.string(),
   toNodeId: z.string(),
   distanceMeters: z.number(),

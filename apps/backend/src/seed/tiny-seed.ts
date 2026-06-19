@@ -262,6 +262,15 @@ const edge = (id: string, floorId: string, fromNodeId: string, toNodeId: string)
   toNodeId,
 });
 
+// Cross-floor portal connection. floorId / floorIds / distanceMeters are derived
+// in seed-db.ts from the two endpoints' floors (see edgesWithComputedDistances).
+const portalEdge = (id: string, fromNodeId: string, toNodeId: string) => ({
+  id,
+  kind: "portal" as const,
+  fromNodeId,
+  toNodeId,
+});
+
 const F1 = SEEDED_FLOOR_ID;
 const F2 = SEEDED_FLOOR2_ID;
 const F3 = SEEDED_FLOOR3_ID;
@@ -307,6 +316,12 @@ export const seededEdges: any[] = [
   edge("661f00000000000000000171", F3, "661f00000000000000000033", "661f00000000000000000031"), // Operating Theater
   edge("661f00000000000000000172", F3, "661f00000000000000000035", "661f00000000000000000032"), // Pharmacy
   edge("661f00000000000000000173", F3, "661f00000000000000000034", "661f00000000000000000042"), // Tea Garden
+
+  // ── Cross-floor portals (stairs ↔ stairs, elevator ↔ elevator) ─────────────
+  portalEdge("661f00000000000000000131", "661f00000000000000000016", "661f00000000000000000027"), // F1 stairs ↔ F2 stairs
+  portalEdge("661f00000000000000000132", "661f00000000000000000027", "661f00000000000000000036"), // F2 stairs ↔ F3 stairs
+  portalEdge("661f00000000000000000133", "661f00000000000000000017", "661f00000000000000000028"), // F1 elevator ↔ F2 elevator
+  portalEdge("661f00000000000000000134", "661f00000000000000000028", "661f00000000000000000037"), // F2 elevator ↔ F3 elevator
 ];
 
 export const seededPois: any[] = [

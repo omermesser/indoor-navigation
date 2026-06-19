@@ -6,7 +6,13 @@ import type {
   Room,
   Wall,
   FloorMap,
+  Building,
+  Floor,
+  BuildingsResponse,
+  FloorsResponse,
 } from "@indoor/map-types";
+
+type FloorInput = Omit<Floor, "id" | "buildingId">;
 
 const baseUrl = "http://localhost:3001";
 
@@ -18,6 +24,35 @@ const axiosInstance = axios.create({
 });
 
 export const api = {
+  // Buildings & floors
+  fetchBuildings: async (): Promise<Building[]> => {
+    const res = await axiosInstance.get<BuildingsResponse>("/api/buildings");
+    return res.data.buildings;
+  },
+  fetchFloors: async (buildingId: string): Promise<Floor[]> => {
+    const res = await axiosInstance.get<FloorsResponse>(
+      `/api/buildings/${encodeURIComponent(buildingId)}/floors`,
+    );
+    return res.data.floors;
+  },
+  createFloor: async (buildingId: string, floor: FloorInput) => {
+    const res = await axiosInstance.post<Floor>(
+      `/api/buildings/${encodeURIComponent(buildingId)}/floors`,
+      floor,
+    );
+    return res.data;
+  },
+  updateFloor: async (floorId: string, patch: Partial<FloorInput>) => {
+    const res = await axiosInstance.put<Floor>(
+      `/api/floors/${encodeURIComponent(floorId)}`,
+      patch,
+    );
+    return res.data;
+  },
+  deleteFloor: async (floorId: string) => {
+    await axiosInstance.delete(`/api/floors/${encodeURIComponent(floorId)}`);
+  },
+
   // Fetch full map
   fetchFloorMap: async (floorId: string) => {
     const res = await axiosInstance.get<FloorMap>(
