@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Animated,
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
@@ -36,10 +37,32 @@ export default function SignUpScreen() {
 
   const [fullNameError, setFullNameError] = useState("");
   const [emailError, setEmailError] = useState("");
-  const [passwordError, setPasswordError] = useState("");
   const [confirmPasswordError, setConfirmPasswordError] = useState("");
   const [termsError, setTermsError] = useState("");
   const [generalError, setGeneralError] = useState("");
+
+  const shakeAnims = useRef({
+    minLength: new Animated.Value(0),
+    hasUpper:  new Animated.Value(0),
+    hasLower:  new Animated.Value(0),
+    hasNumber: new Animated.Value(0),
+  }).current;
+
+  function shakeUnmetRules() {
+    const unmet = (Object.keys(passwordRules) as (keyof typeof passwordRules)[])
+      .filter((k) => !passwordRules[k]);
+    Animated.parallel(
+      unmet.map((k) =>
+        Animated.sequence([
+          Animated.timing(shakeAnims[k], { toValue:  7, duration: 50, useNativeDriver: true }),
+          Animated.timing(shakeAnims[k], { toValue: -7, duration: 50, useNativeDriver: true }),
+          Animated.timing(shakeAnims[k], { toValue:  5, duration: 50, useNativeDriver: true }),
+          Animated.timing(shakeAnims[k], { toValue: -5, duration: 50, useNativeDriver: true }),
+          Animated.timing(shakeAnims[k], { toValue:  0, duration: 50, useNativeDriver: true }),
+        ])
+      )
+    ).start();
+  }
 
   const [fullNameFocused, setFullNameFocused] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
@@ -67,7 +90,6 @@ export default function SignUpScreen() {
   async function handleSignUp() {
     setFullNameError("");
     setEmailError("");
-    setPasswordError("");
     setConfirmPasswordError("");
     setTermsError("");
     setGeneralError("");
@@ -85,11 +107,8 @@ export default function SignUpScreen() {
       setEmailError("Please enter a valid email address.");
       hasError = true;
     }
-    if (!password) {
-      setPasswordError("Password is required.");
-      hasError = true;
-    } else if (!passwordRulesMet) {
-      setPasswordError("Password does not meet requirements.");
+    if (!passwordRulesMet) {
+      shakeUnmetRules();
       hasError = true;
     }
     if (!confirmPassword) {
@@ -219,8 +238,8 @@ export default function SignUpScreen() {
         {/* Password */}
         <View style={styles.fieldGroup}>
           <Text style={styles.label}>Password</Text>
-          <View style={inputStyle(passwordFocused, passwordError)}>
-            <Ionicons name="lock-closed-outline" size={17} color={iconColor(passwordFocused, passwordError)} />
+          <View style={inputStyle(passwordFocused, "")}>
+            <Ionicons name="lock-closed-outline" size={17} color={iconColor(passwordFocused, "")} />
             <TextInput
               ref={passwordRef}
               style={styles.input}
@@ -242,30 +261,28 @@ export default function SignUpScreen() {
               <Ionicons name={passwordVisible ? "eye-off-outline" : "eye-outline"} size={17} color="#b0bec5" />
             </Pressable>
           </View>
-          <View style={styles.errorSlot}>
-            {passwordError ? <Text style={styles.fieldError}>{passwordError}</Text> : null}
+          <View style={styles.passwordRules}>
+            {([
+              { key: "minLength" as const, met: passwordRules.minLength, label: "At least 6 characters" },
+              { key: "hasUpper"  as const, met: passwordRules.hasUpper,  label: "One uppercase letter"  },
+              { key: "hasLower"  as const, met: passwordRules.hasLower,  label: "One lowercase letter"  },
+              { key: "hasNumber" as const, met: passwordRules.hasNumber, label: "One number"            },
+            ]).map(({ key, met, label }) => (
+              <Animated.View
+                key={key}
+                style={[styles.ruleRow, { transform: [{ translateX: shakeAnims[key] }] }]}
+              >
+                <Ionicons
+                  name={met ? "checkmark-circle" : "close-circle"}
+                  size={14}
+                  color={met ? "#2ecc71" : "#e74c3c"}
+                />
+                <Text style={[styles.ruleText, { color: met ? "#2ecc71" : "#e74c3c" }]}>
+                  {label}
+                </Text>
+              </Animated.View>
+            ))}
           </View>
-          {password.length > 0 && (
-            <View style={styles.passwordRules}>
-              {([
-                { met: passwordRules.minLength, label: "At least 6 characters" },
-                { met: passwordRules.hasUpper,  label: "One uppercase letter"  },
-                { met: passwordRules.hasLower,  label: "One lowercase letter"  },
-                { met: passwordRules.hasNumber, label: "One number"            },
-              ] as const).map(({ met, label }) => (
-                <View key={label} style={styles.ruleRow}>
-                  <Ionicons
-                    name={met ? "checkmark-circle" : "close-circle"}
-                    size={14}
-                    color={met ? "#2ecc71" : "#e74c3c"}
-                  />
-                  <Text style={[styles.ruleText, { color: met ? "#2ecc71" : "#e74c3c" }]}>
-                    {label}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          )}
         </View>
 
         {/* Confirm Password */}
@@ -436,6 +453,8 @@ const styles = StyleSheet.create({
   passwordRules: {
     marginTop: 6,
     gap: 4,
+    marginBottom: 14,
+    paddingLeft: 10,
   },
   ruleRow: {
     flexDirection: "row",
