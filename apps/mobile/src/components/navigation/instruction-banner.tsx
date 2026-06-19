@@ -21,7 +21,10 @@ interface Props {
   startName: string;
   destinationName: string;
   showRoute: boolean;
+  hasNextStep: boolean;
   onToggleRoute: () => void;
+  onNextStep: () => void;
+  onQrScan: () => void;
   onCancel: () => void;
 }
 
@@ -30,7 +33,10 @@ export default function InstructionBanner({
   startName,
   destinationName,
   showRoute,
+  hasNextStep,
   onToggleRoute,
+  onNextStep,
+  onQrScan,
   onCancel,
 }: Props) {
   const distanceText =
@@ -83,15 +89,26 @@ export default function InstructionBanner({
 
       {/* Action buttons */}
       <View style={styles.actionRow}>
-        <View style={styles.actionButton}>
-          <IconSymbol name="arrow.right.to.line" size={18} color="#9aaec4" />
-          <Text style={styles.actionButtonText}>Next Move</Text>
-        </View>
+        <Pressable
+          style={[styles.actionButton, !hasNextStep && styles.actionButtonDisabled]}
+          onPress={hasNextStep ? onNextStep : undefined}
+        >
+          <IconSymbol
+            name="arrow.right.to.line"
+            size={18}
+            color={hasNextStep ? "#174c8f" : "#9aaec4"}
+          />
+          <Text style={[styles.actionButtonText, hasNextStep && styles.actionButtonTextActive]}>
+            Next Move
+          </Text>
+        </Pressable>
         <View style={styles.actionButtonDivider} />
-        <View style={styles.actionButton}>
-          <IconSymbol name="qrcode.viewfinder" size={18} color="#9aaec4" />
-          <Text style={styles.actionButtonText}>Relocate with QR</Text>
-        </View>
+        <Pressable style={styles.actionButton} onPress={onQrScan}>
+          <IconSymbol name="qrcode.viewfinder" size={18} color="#174c8f" />
+          <Text style={[styles.actionButtonText, styles.actionButtonTextActive]}>
+            Relocate with QR
+          </Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -211,5 +228,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     color: "#9aaec4",
+  },
+  actionButtonTextActive: {
+    color: "#174c8f",
+  },
+  actionButtonDisabled: {
+    opacity: 0.5,
   },
 });
