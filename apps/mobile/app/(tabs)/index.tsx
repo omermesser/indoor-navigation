@@ -19,8 +19,10 @@ import { StaleDataBadge } from "@/src/components/StaleDataBadge";
 import { useMapBootstrap } from "@/src/hooks/use-map-bootstrap";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
-import { findRoute } from "@indoor/algorithms";
+import { findRoute, computeInstructions } from "@indoor/algorithms";
+import type { RouteInstruction } from "@indoor/algorithms";
 import type { FloorMap } from "@indoor/map-types";
+import InstructionBanner from "@/src/components/navigation/instruction-banner";
 
 const ACTIVE_ZOOM_BUTTON_COLOR = "#174c8f";
 const DISABLED_ZOOM_BUTTON_COLOR = "#9aaec4";
@@ -410,6 +412,21 @@ export default function HomeScreen() {
   const [computedRoute, setComputedRoute] =
     useState<ReturnType<typeof findRoute>>(null);
   const [isRouting, setIsRouting] = useState(false);
+  const [firstInstruction, setFirstInstruction] =
+    useState<RouteInstruction | null>(null);
+
+  useEffect(() => {
+    if (!computedRoute || !floorMap) {
+      setFirstInstruction(null);
+      return;
+    }
+    const steps = computeInstructions(
+      computedRoute,
+      floorMap.nodes,
+      floorMap.metersPerPixel,
+    );
+    setFirstInstruction(steps[0] ?? null);
+  }, [computedRoute, floorMap]);
 
   useEffect(() => {
     // findRoute accepts a node id or a room id (rooms resolve to entryNodeIds).
@@ -538,20 +555,6 @@ export default function HomeScreen() {
       <View style={styles.controlsSection}>
         <View style={styles.controlsTopRow}>
           <Pressable
-            style={[
-              styles.zoomResetButton,
-              {
-                backgroundColor: showRoute
-                  ? ACTIVE_ZOOM_BUTTON_COLOR
-                  : DISABLED_ZOOM_BUTTON_COLOR,
-              },
-            ]}
-            onPress={() => setShowRoute((prev) => !prev)}
-          >
-            <Text style={styles.zoomResetButtonText}>{showRoute ? "Hide Route" : "Show Route"}</Text>
-          </Pressable>
-
-          <Pressable
             style={styles.floorIndicator}
             onPress={() => setFloorPickerVisible(true)}
           >
@@ -585,46 +588,48 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        <View style={styles.navBar}>
-          <View style={styles.navRows}>
-            <Pressable
-              style={styles.navRow}
-              onPress={() =>
-                router.push({ pathname: "/search", params: { mode: "start" } })
-              }
-            >
-              <Text style={styles.navLabel}>From</Text>
-              <Text
-                style={[styles.navValue, !start && styles.navValuePlaceholder]}
-                numberOfLines={1}
+        {firstInstruction === null ? (
+          <View style={styles.navBar}>
+            <View style={styles.navRows}>
+              <Pressable
+                style={styles.navRow}
+                onPress={() =>
+                  router.push({ pathname: "/search", params: { mode: "start" } })
+                }
               >
-                {start?.name ?? "Choose starting point"}
-              </Text>
-            </Pressable>
-            <View style={styles.navDivider} />
-            <Pressable
-              style={styles.navRow}
-              onPress={() => router.push("/search")}
-            >
-              <Text style={styles.navLabel}>To</Text>
-              <Text
-                style={[styles.navValue, !place && styles.navValuePlaceholder]}
-                numberOfLines={1}
+                <Text style={styles.navLabel}>From</Text>
+                <Text
+                  style={[styles.navValue, !start && styles.navValuePlaceholder]}
+                  numberOfLines={1}
+                >
+                  {start?.name ?? "Choose starting point"}
+                </Text>
+              </Pressable>
+              <View style={styles.navDivider} />
+              <Pressable
+                style={styles.navRow}
+                onPress={() => router.push("/search")}
               >
-                {place?.name ?? "Choose destination"}
-              </Text>
-            </Pressable>
+                <Text style={styles.navLabel}>To</Text>
+                <Text
+                  style={[styles.navValue, !place && styles.navValuePlaceholder]}
+                  numberOfLines={1}
+                >
+                  {place?.name ?? "Choose destination"}
+                </Text>
+              </Pressable>
+            </View>
+            {(start || place) && (
+              <Pressable
+                style={styles.navClearButton}
+                hitSlop={8}
+                onPress={clearNavigation}
+              >
+                <Text style={styles.navClearText}>✕</Text>
+              </Pressable>
+            )}
           </View>
-          {(start || place) && (
-            <Pressable
-              style={styles.navClearButton}
-              hitSlop={8}
-              onPress={clearNavigation}
-            >
-              <Text style={styles.navClearText}>✕</Text>
-            </Pressable>
-          )}
-        </View>
+        ) : null}
 
         {isMultiFloor && computedRoute ? (
           <View style={styles.navHint}>
@@ -736,6 +741,24 @@ export default function HomeScreen() {
           </View>
         </GestureDetector>
       </View>
+
+      {firstInstruction !== null && start && place ? (
+        <View
+          style={[
+            styles.navigationCardWrapper,
+            { bottom: insets.bottom },
+          ]}
+        >
+          <InstructionBanner
+            instruction={firstInstruction}
+            startName={start.name}
+            destinationName={place.name}
+            showRoute={showRoute}
+            onToggleRoute={() => setShowRoute((prev) => !prev)}
+            onCancel={clearNavigation}
+          />
+        </View>
+      ) : null}
 
       <Modal
         visible={floorPickerVisible}
@@ -989,6 +1012,12 @@ const styles = StyleSheet.create({
   floorIndicatorChevron: {
     color: "#ffffff",
     fontSize: 10,
+  },
+  navigationCardWrapper: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    zIndex: 10,
   },
   modalBackdrop: {
     flex: 1,
