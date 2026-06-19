@@ -5,7 +5,6 @@ export type Tool =
   | "point"
   | "portal"
   | "poi"
-  | "qr"
   | "edge"
   | "wall"
   | "room";

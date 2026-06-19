@@ -10,7 +10,6 @@ const toolGlyphs: Record<string, string> = {
   point: "fiber_manual_record",
   portal: "door_open",
   poi: "location_on",
-  qr: "qr_code_scanner",
   edge: "polyline",
   wall: "horizontal_rule",
   room: "crop_square",

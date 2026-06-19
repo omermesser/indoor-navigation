@@ -29,6 +29,14 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="search" options={{ headerShown: false }} />
           <Stack.Screen
+            name="scan"
+            options={{ presentation: "modal", headerShown: false }}
+          />
+          <Stack.Screen
+            name="q/[buildingId]/[floorId]/[nodeId]"
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
             name="modal"
             options={{ presentation: "modal", title: "Modal" }}
           />

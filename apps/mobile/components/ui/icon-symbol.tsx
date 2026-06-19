@@ -20,6 +20,7 @@ const MAPPING = {
   'chevron.right': 'chevron-right',
   'magnifyingglass': 'search',
   'map': 'map',
+  'qrcode.viewfinder': 'qr-code-scanner',
 } as IconMapping;
 
 /**

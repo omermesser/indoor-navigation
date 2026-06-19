@@ -1,4 +1,4 @@
-import { Group, Text } from "react-konva";
+import { Group, Text, Rect } from "react-konva";
 import type { JSX } from "react";
 import type { KonvaEventObject } from "konva/lib/Node";
 import type { MapNode } from "@indoor/map-types";
@@ -13,9 +13,6 @@ const extractNodeText = (node: MapNode): string | undefined => {
       value = node.data.portalKind;
       break;
     case "poi":
-      value = node.data.label;
-      break;
-    case "qr":
       value = node.data.label;
       break;
     default:
@@ -88,6 +85,19 @@ export const NodeItem = ({
           fill="#d97706"
           fontSize={15}
           fontStyle="bold"
+          listening={false}
+        />
+      ) : null}
+      {node.hasQr ? (
+        <Rect
+          x={radius - 1}
+          y={-radius - 9}
+          width={8}
+          height={8}
+          cornerRadius={1.5}
+          fill="#2563eb"
+          stroke="#ffffff"
+          strokeWidth={1}
           listening={false}
         />
       ) : null}

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 export interface SelectedPlace {
   id: string;
-  kind: "room" | "poi";
+  kind: "room" | "poi" | "qr";
   floorId: string;
   nodeId?: string;
   name: string;
@@ -13,7 +13,7 @@ interface SelectedPlaceContextValue {
   /** Navigation destination ("To"). */
   place: SelectedPlace | null;
   setPlace: (place: SelectedPlace | null) => void;
-  /** Navigation origin ("From"). Selected manually for now; QR will set this later. */
+  /** Navigation origin ("From"). Set by manual search or by scanning a QR code. */
   start: SelectedPlace | null;
   setStart: (start: SelectedPlace | null) => void;
 }

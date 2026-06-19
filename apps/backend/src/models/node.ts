@@ -2,7 +2,6 @@ import mongoose from "mongoose";
 import {
   type MapNode,
   type PoiNodeData,
-  type QrNodeData,
   type PortalNodeData,
   type NodeBase,
 } from "@indoor/map-types";
@@ -28,8 +27,9 @@ const NodeBaseSchema = new mongoose.Schema(
     kind: {
       type: String,
       required: true,
-      enum: ["point", "poi", "qr", "portal"],
+      enum: ["point", "poi", "portal"],
     },
+    hasQr: { type: Boolean },
   },
   { toJSON: transform, toObject: transform },
 );
@@ -60,27 +60,6 @@ export const PoiModel = mongoose.model<PoiNodeData>(
   "Poi",
   PoiDataSchema,
   "pois",
-);
-
-// --- QR Data ---
-
-const QrDataSchema = new mongoose.Schema(
-  {
-    nodeId: {
-      type: mongoose.Schema.Types.ObjectId,
-      required: true,
-      index: true,
-    },
-    code: { type: String, required: true },
-    label: String,
-  },
-  { toJSON: transform, toObject: transform },
-);
-
-export const QrModel = mongoose.model<QrNodeData>(
-  "QrAnchor",
-  QrDataSchema,
-  "qrAnchors",
 );
 
 // --- Portal Data ---

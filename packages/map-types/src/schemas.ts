@@ -8,7 +8,7 @@ export const PointSchema = z.object({
 });
 export type Point = z.infer<typeof PointSchema>;
 
-export const NodeKindSchema = z.enum(["point", "poi", "qr", "portal"]);
+export const NodeKindSchema = z.enum(["point", "poi", "portal"]);
 export type NodeKind = z.infer<typeof NodeKindSchema>;
 
 export const MapEdgeGeometrySchema = z.object({
@@ -31,6 +31,8 @@ export const NodeBaseSchema = z.object({
   floorId: z.string(),
   position: PointSchema,
   kind: NodeKindSchema,
+  /** Whether a physical QR sticker is placed at this node (scannable to start navigation here). */
+  hasQr: z.boolean().optional(),
 });
 export type NodeBase = z.infer<typeof NodeBaseSchema>;
 
@@ -42,14 +44,6 @@ export const PoiNodeDataSchema = z.object({
   keywords: z.array(z.string()).optional(),
 });
 export type PoiNodeData = z.infer<typeof PoiNodeDataSchema>;
-
-export const QrNodeDataSchema = z.object({
-  id: z.string(),
-  nodeId: z.string(),
-  code: z.string().min(1),
-  label: z.string().optional(),
-});
-export type QrNodeData = z.infer<typeof QrNodeDataSchema>;
 
 export const PortalNodeDataSchema = z.object({
   id: z.string(),
@@ -70,12 +64,6 @@ export const PoiNodeSchema = NodeBaseSchema.extend({
 });
 export type PoiNode = z.infer<typeof PoiNodeSchema>;
 
-export const QrNodeSchema = NodeBaseSchema.extend({
-  kind: z.literal("qr"),
-  data: QrNodeDataSchema,
-});
-export type QrNode = z.infer<typeof QrNodeSchema>;
-
 export const PortalNodeSchema = NodeBaseSchema.extend({
   kind: z.literal("portal"),
   data: PortalNodeDataSchema,
@@ -85,7 +73,6 @@ export type PortalNode = z.infer<typeof PortalNodeSchema>;
 export const MapNodeSchema = z.discriminatedUnion("kind", [
   PointNodeSchema,
   PoiNodeSchema,
-  QrNodeSchema,
   PortalNodeSchema,
 ]);
 export type MapNode = z.infer<typeof MapNodeSchema>;

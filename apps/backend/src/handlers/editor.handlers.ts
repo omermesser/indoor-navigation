@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { badRequest, notFound } from "../errors.js";
-import { NodeModel, PoiModel, QrModel, PortalModel } from "../models/node.js";
+import { NodeModel, PoiModel, PortalModel } from "../models/node.js";
 import { EdgeModel, RoomModel, WallModel } from "../models/map-entities.js";
 import { FloorModel } from "../models/building-floor.js";
 import { distanceBetween } from "../lib/geometry.js";
@@ -11,14 +11,12 @@ import {
   WallSchema,
   PointNodeSchema,
   PoiNodeSchema,
-  QrNodeSchema,
   PortalNodeSchema,
   type MapNode,
   Room,
   Wall,
   MapEdge,
   PoiNodeDataSchema,
-  QrNodeDataSchema,
   PortalNodeDataSchema,
   DEFAULT_TRANSITION_METERS,
 } from "@indoor/map-types";
@@ -28,7 +26,6 @@ import {
 const CreateMapNodeSchema = z.discriminatedUnion("kind", [
   PointNodeSchema.omit({ id: true, floorId: true }),
   PoiNodeSchema.omit({ id: true, floorId: true }),
-  QrNodeSchema.omit({ id: true, floorId: true }),
   PortalNodeSchema.omit({ id: true, floorId: true }),
 ]);
 // floorIds + distanceMeters are derived server-side from the two endpoint nodes.
@@ -44,9 +41,6 @@ const UpdateMapNodeSchema = z.union([
   PointNodeSchema.omit({ id: true, floorId: true }).partial(),
   PoiNodeSchema.omit({ id: true, floorId: true }).partial().extend({
     data: PoiNodeDataSchema.partial().optional(),
-  }),
-  QrNodeSchema.omit({ id: true, floorId: true }).partial().extend({
-    data: QrNodeDataSchema.partial().optional(),
   }),
   PortalNodeSchema.omit({ id: true, floorId: true }).partial().extend({
     data: PortalNodeDataSchema.partial().optional(),
@@ -77,8 +71,6 @@ async function syncNodeData<K extends Exclude<MapNode["kind"], "point">>(
     switch (kind) {
       case "poi":
         return await PoiModel.findOneAndUpdate(query, update, opts);
-      case "qr":
-        return await QrModel.findOneAndUpdate(query, update, opts);
       case "portal":
         return await PortalModel.findOneAndUpdate(query, update, opts);
     }
@@ -87,8 +79,6 @@ async function syncNodeData<K extends Exclude<MapNode["kind"], "point">>(
   switch (kind) {
     case "poi":
       return await PoiModel.findOne({ nodeId });
-    case "qr":
-      return await QrModel.findOne({ nodeId });
     case "portal":
       return await PortalModel.findOne({ nodeId });
   }
@@ -97,7 +87,6 @@ async function syncNodeData<K extends Exclude<MapNode["kind"], "point">>(
 async function deleteNodeData(nodeId: string) {
   await Promise.all([
     PoiModel.deleteOne({ nodeId }),
-    QrModel.deleteOne({ nodeId }),
     PortalModel.deleteOne({ nodeId }),
   ]);
 }
@@ -118,6 +107,7 @@ export const createNode = async (
     floorId: req.params.floorId,
     position: nodeInput.position,
     kind: nodeInput.kind,
+    hasQr: nodeInput.hasQr ?? false,
   });
   await nodeDoc.save();
 
@@ -155,6 +145,7 @@ export const updateNode = async (
     {
       ...(nodeData.position ? { position: nodeData.position } : {}),
       ...(nodeData.kind ? { kind: nodeData.kind } : {}),
+      ...(nodeData.hasQr !== undefined ? { hasQr: nodeData.hasQr } : {}),
     },
     { returnDocument: "after" },
   );
