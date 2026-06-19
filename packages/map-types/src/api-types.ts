@@ -10,9 +10,36 @@ export interface FloorsResponse {
 
 export interface ApiErrorPayload {
   error: {
-    code: "BAD_REQUEST" | "NOT_FOUND" | "INTERNAL_ERROR";
+    code:
+      | "BAD_REQUEST"
+      | "NOT_FOUND"
+      | "INTERNAL_ERROR"
+      | "UNAUTHORIZED"
+      | "EMAIL_ALREADY_EXISTS"
+      | "INVALID_CREDENTIALS";
     message: string;
   };
+}
+
+export interface RegisterRequest {
+  fullName: string;
+  email: string;
+  password: string;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  fullName: string;
+}
+
+export interface AuthResponse {
+  user: AuthUser;
 }
 
 export type SearchResultKind = "room" | "poi";

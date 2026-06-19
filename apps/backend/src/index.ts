@@ -4,6 +4,7 @@ import type { ApiErrorPayload } from "@indoor/map-types";
 
 import { config } from "./config.js";
 import { closeDbConnection } from "./lib/mongodb.js";
+import authRouter from "./routes/auth.js";
 import mapsRouter from "./routes/maps.js";
 import editorRouter from "./routes/editor.js";
 import { ApiError } from "./errors.js";
@@ -27,6 +28,7 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+app.use("/api/auth", authRouter);
 app.use("/api", mapsRouter);
 app.use("/api", editorRouter);
 
