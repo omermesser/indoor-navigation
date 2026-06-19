@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { RouteInstruction, InstructionAction } from "@indoor/algorithms";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 
@@ -18,6 +19,8 @@ const ACTION_LABEL: Record<InstructionAction, string> = {
 
 interface Props {
   instruction: RouteInstruction;
+  allSteps: RouteInstruction[];
+  currentStepIndex: number;
   startName: string;
   destinationName: string;
   showRoute: boolean;
@@ -30,6 +33,8 @@ interface Props {
 
 export default function InstructionBanner({
   instruction,
+  allSteps,
+  currentStepIndex,
   startName,
   destinationName,
   showRoute,
@@ -39,6 +44,8 @@ export default function InstructionBanner({
   onQrScan,
   onCancel,
 }: Props) {
+  const [expanded, setExpanded] = useState(false);
+
   const distanceText =
     instruction.distanceMeters >= 1
       ? `in ${Math.round(instruction.distanceMeters)} m`
@@ -46,7 +53,73 @@ export default function InstructionBanner({
 
   return (
     <View style={styles.card}>
-      {/* Instruction row */}
+      {/* Expand handle */}
+      <Pressable
+        style={styles.expandHandle}
+        hitSlop={12}
+        onPress={() => setExpanded((v) => !v)}
+      >
+        <IconSymbol
+          name={expanded ? "chevron.down" : "chevron.up"}
+          size={16}
+          color="#9aaec4"
+        />
+      </Pressable>
+
+      {/* Full steps list (shown when expanded) */}
+      {expanded ? (
+        <>
+          <ScrollView
+            style={styles.stepsList}
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
+            {allSteps.map((step, i) => {
+              const isCurrent = i === currentStepIndex;
+              const isPast = i < currentStepIndex;
+              return (
+                <View
+                  key={i}
+                  style={[styles.stepRow, isCurrent && styles.stepRowCurrent]}
+                >
+                  <View
+                    style={[
+                      styles.stepDot,
+                      isCurrent && styles.stepDotCurrent,
+                      isPast && styles.stepDotPast,
+                    ]}
+                  />
+                  <Text
+                    style={[styles.stepArrow, isPast && styles.stepTextPast]}
+                  >
+                    {ARROW[step.action]}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.stepLabel,
+                      isCurrent && styles.stepLabelCurrent,
+                      isPast && styles.stepTextPast,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {ACTION_LABEL[step.action]}
+                  </Text>
+                  {step.distanceMeters >= 1 ? (
+                    <Text
+                      style={[styles.stepDist, isPast && styles.stepTextPast]}
+                    >
+                      {Math.round(step.distanceMeters)} m
+                    </Text>
+                  ) : null}
+                </View>
+              );
+            })}
+          </ScrollView>
+          <View style={styles.divider} />
+        </>
+      ) : null}
+
+      {/* Current instruction */}
       <View style={styles.header}>
         <View style={styles.instructionRow}>
           <View style={styles.arrowCircle}>
@@ -63,7 +136,11 @@ export default function InstructionBanner({
         </View>
 
         <View style={styles.headerButtons}>
-          <Pressable style={styles.iconButton} hitSlop={8} onPress={onToggleRoute}>
+          <Pressable
+            style={styles.iconButton}
+            hitSlop={8}
+            onPress={onToggleRoute}
+          >
             <IconSymbol
               name={showRoute ? "eye" : "eye.slash"}
               size={18}
@@ -81,7 +158,7 @@ export default function InstructionBanner({
       {/* Route summary */}
       <Text style={styles.routeSummary} numberOfLines={1}>
         <Text style={styles.routeName}>{startName}</Text>
-        <Text style={styles.routeArrow}>  →  </Text>
+        <Text style={styles.routeArrow}> → </Text>
         <Text style={styles.routeName}>{destinationName}</Text>
       </Text>
 
@@ -89,23 +166,47 @@ export default function InstructionBanner({
 
       {/* Action buttons */}
       <View style={styles.actionRow}>
-        <Pressable
-          style={[styles.actionButton, !hasNextStep && styles.actionButtonDisabled]}
-          onPress={hasNextStep ? onNextStep : undefined}
-        >
-          <IconSymbol
-            name="arrow.right.to.line"
-            size={18}
-            color={hasNextStep ? "#174c8f" : "#9aaec4"}
-          />
-          <Text style={[styles.actionButtonText, hasNextStep && styles.actionButtonTextActive]}>
-            Next Move
-          </Text>
-        </Pressable>
+        {instruction.action === "arrive" ? (
+          <Pressable
+            style={[styles.actionButton, styles.actionButtonDone]}
+            onPress={onCancel}
+          >
+            <IconSymbol name="checkmark" size={18} color="#16a34a" />
+            <Text
+              style={[styles.actionButtonText, styles.actionButtonTextDone]}
+            >
+              Done
+            </Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            style={[
+              styles.actionButton,
+              !hasNextStep && styles.actionButtonDisabled,
+            ]}
+            onPress={hasNextStep ? onNextStep : undefined}
+          >
+            <IconSymbol
+              name="arrow.right.to.line"
+              size={18}
+              color={hasNextStep ? "#174c8f" : "#9aaec4"}
+            />
+            <Text
+              style={[
+                styles.actionButtonText,
+                hasNextStep && styles.actionButtonTextActive,
+              ]}
+            >
+              Next Move
+            </Text>
+          </Pressable>
+        )}
         <View style={styles.actionButtonDivider} />
         <Pressable style={styles.actionButton} onPress={onQrScan}>
           <IconSymbol name="qrcode.viewfinder" size={18} color="#174c8f" />
-          <Text style={[styles.actionButtonText, styles.actionButtonTextActive]}>
+          <Text
+            style={[styles.actionButtonText, styles.actionButtonTextActive]}
+          >
             Relocate with QR
           </Text>
         </Pressable>
@@ -119,7 +220,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     borderRadius: 20,
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 10,
     paddingBottom: 14,
     gap: 12,
     shadowColor: "#000",
@@ -127,6 +228,64 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 12,
     elevation: 6,
+  },
+  expandHandle: {
+    alignItems: "center",
+    paddingBottom: 2,
+  },
+  stepsList: {
+    maxHeight: 180,
+  },
+  stepRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 7,
+  },
+  stepRowCurrent: {
+    backgroundColor: "#f0f6ff",
+    marginHorizontal: -4,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+  },
+  stepDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#cbd5e1",
+  },
+  stepDotCurrent: {
+    backgroundColor: "#174c8f",
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  stepDotPast: {
+    backgroundColor: "#16a34a",
+  },
+  stepArrow: {
+    fontSize: 14,
+    color: "#15273d",
+    width: 18,
+    textAlign: "center",
+  },
+  stepLabel: {
+    flex: 1,
+    fontSize: 14,
+    color: "#15273d",
+    fontWeight: "500",
+  },
+  stepLabelCurrent: {
+    fontWeight: "700",
+    color: "#174c8f",
+  },
+  stepTextPast: {
+    color: "#94a3b8",
+  },
+  stepDist: {
+    fontSize: 13,
+    color: "#64748b",
+    fontWeight: "500",
   },
   header: {
     flexDirection: "row",
@@ -234,5 +393,12 @@ const styles = StyleSheet.create({
   },
   actionButtonDisabled: {
     opacity: 0.5,
+  },
+  actionButtonDone: {
+    backgroundColor: "#dcfce7",
+  },
+  actionButtonTextDone: {
+    color: "#16a34a",
+    fontWeight: "700",
   },
 });
