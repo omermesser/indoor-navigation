@@ -658,6 +658,10 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
+        {firstInstruction !== null ? (
+          <InstructionBanner instruction={firstInstruction} />
+        ) : null}
+
         {status === "loading" ? (
           <View style={styles.loadingBadge}>
             <ActivityIndicator size="small" color="#174c8f" />
