@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { RouteInstruction, InstructionAction } from "@indoor/algorithms";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 
@@ -8,13 +8,30 @@ const ARROW: Record<InstructionAction, string> = {
   "turn-right": "→",
   straight: "↑",
   arrive: "★",
+  "take-stairs": "↑",
+  "take-elevator": "↑",
+  "take-escalator": "↑",
 };
+
+function stepArrow(step: RouteInstruction): string {
+  if (
+    step.action === "take-stairs" ||
+    step.action === "take-elevator" ||
+    step.action === "take-escalator"
+  ) {
+    return step.direction === "down" ? "↓" : "↑";
+  }
+  return ARROW[step.action];
+}
 
 const ACTION_LABEL: Record<InstructionAction, string> = {
   "turn-left": "Turn left",
   "turn-right": "Turn right",
   straight: "Continue straight",
   arrive: "You have arrived",
+  "take-stairs": "Take the stairs",
+  "take-elevator": "Take the elevator",
+  "take-escalator": "Take the escalator",
 };
 
 interface Props {
@@ -46,8 +63,14 @@ export default function InstructionBanner({
 }: Props) {
   const [expanded, setExpanded] = useState(false);
 
-  const distanceText =
-    instruction.distanceMeters >= 1
+  const isFloorChange =
+    instruction.action === "take-stairs" ||
+    instruction.action === "take-elevator" ||
+    instruction.action === "take-escalator";
+
+  const distanceText = isFloorChange
+    ? (instruction.toFloorName ? `to ${instruction.toFloorName}` : null)
+    : instruction.distanceMeters >= 1
       ? `in ${Math.round(instruction.distanceMeters)} m`
       : null;
 
@@ -92,7 +115,7 @@ export default function InstructionBanner({
                   <Text
                     style={[styles.stepArrow, isPast && styles.stepTextPast]}
                   >
-                    {ARROW[step.action]}
+                    {stepArrow(step)}
                   </Text>
                   <Text
                     style={[
@@ -123,7 +146,25 @@ export default function InstructionBanner({
       <View style={styles.header}>
         <View style={styles.instructionRow}>
           <View style={styles.arrowCircle}>
-            <Text style={styles.arrowText}>{ARROW[instruction.action]}</Text>
+            {instruction.action === "take-stairs" ||
+            instruction.action === "take-elevator" ||
+            instruction.action === "take-escalator" ? (
+              <View style={styles.floorChangeIconWrap}>
+                <Image
+                  source={
+                    instruction.action === "take-elevator"
+                      ? require("@/assets/images/elevator-icon.png")
+                      : require("@/assets/images/stairs-icon.png")
+                  }
+                  style={styles.floorChangeIcon}
+                />
+                <Text style={styles.floorChangeArrow}>
+                  {instruction.direction === "down" ? "↓" : "↑"}
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.arrowText}>{ARROW[instruction.action]}</Text>
+            )}
           </View>
           <View style={styles.instructionText}>
             <Text style={styles.actionText}>
@@ -310,6 +351,21 @@ const styles = StyleSheet.create({
     fontSize: 24,
     color: "#ffffff",
     lineHeight: 28,
+  },
+  floorChangeIconWrap: {
+    alignItems: "center",
+    gap: 1,
+  },
+  floorChangeIcon: {
+    width: 26,
+    height: 26,
+    tintColor: "#ffffff",
+  },
+  floorChangeArrow: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#ffffff",
+    lineHeight: 14,
   },
   instructionText: {
     flex: 1,

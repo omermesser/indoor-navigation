@@ -412,21 +412,22 @@ export default function HomeScreen() {
   const [computedRoute, setComputedRoute] =
     useState<ReturnType<typeof findRoute>>(null);
   const [isRouting, setIsRouting] = useState(false);
-  const [firstInstruction, setFirstInstruction] =
-    useState<RouteInstruction | null>(null);
+  const [navSteps, setNavSteps] = useState<RouteInstruction[]>([]);
+  const [stepIndex, setStepIndex] = useState(0);
+
+  const currentInstruction = navSteps[stepIndex] ?? null;
 
   useEffect(() => {
-    if (!computedRoute || !floorMap) {
-      setFirstInstruction(null);
+    if (!computedRoute || graph.nodes.length === 0) {
+      setNavSteps([]);
+      setStepIndex(0);
       return;
     }
-    const steps = computeInstructions(
-      computedRoute,
-      floorMap.nodes,
-      floorMap.metersPerPixel,
-    );
-    setFirstInstruction(steps[0] ?? null);
-  }, [computedRoute, floorMap]);
+    const mpp = floorMap?.metersPerPixel ?? 1;
+    const steps = computeInstructions(computedRoute, graph.nodes, mpp, floorNameById, floorLevelById);
+    setNavSteps(steps);
+    setStepIndex(0);
+  }, [computedRoute, graph.nodes, floorMap?.metersPerPixel]);
 
   useEffect(() => {
     // findRoute accepts a node id or a room id (rooms resolve to entryNodeIds).
@@ -509,6 +510,11 @@ export default function HomeScreen() {
     () => new Map(floors.map((f) => [f.id, f.name])),
     [floors],
   );
+
+  const floorLevelById = useMemo(
+    () => new Map(floors.map((f) => [f.id, f.level])),
+    [floors],
+  );
   const isMultiFloor = segments.length > 1;
   const routeSequenceText = segments
     .map((s) => floorNameById.get(s.floorId) ?? s.floorId)
@@ -539,6 +545,25 @@ export default function HomeScreen() {
     setStart(null);
     setPlace(null);
     setPinPlace(null);
+    setNavSteps([]);
+    setStepIndex(0);
+  };
+
+  const handleRelocateWithQr = () => router.push("/scan");
+
+  const handleNextStep = () => {
+    const completed = navSteps[stepIndex];
+    setStepIndex((i) => i + 1);
+    if (
+      completed &&
+      (completed.action === "take-stairs" ||
+        completed.action === "take-elevator" ||
+        completed.action === "take-escalator") &&
+      completed.toFloorId
+    ) {
+      const targetFloor = floors.find((f) => f.id === completed.toFloorId);
+      if (targetFloor) selectFloor(targetFloor);
+    }
   };
 
   return (
@@ -588,7 +613,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {firstInstruction === null ? (
+        {currentInstruction === null ? (
           <View style={styles.navBar}>
             <View style={styles.navRows}>
               <Pressable
@@ -628,17 +653,6 @@ export default function HomeScreen() {
                 <Text style={styles.navClearText}>✕</Text>
               </Pressable>
             )}
-          </View>
-        ) : null}
-
-        {isMultiFloor && computedRoute ? (
-          <View style={styles.navHint}>
-            <Text style={styles.navHintText}>
-              Route crosses {segments.length} floors: {routeSequenceText}
-              {currentSegment?.toFloorId
-                ? ` · take the ${currentSegment.portalKind} to ${floorNameById.get(currentSegment.toFloorId)}`
-                : ""}
-            </Text>
           </View>
         ) : null}
 
@@ -742,7 +756,7 @@ export default function HomeScreen() {
         </GestureDetector>
       </View>
 
-      {firstInstruction !== null && start && place ? (
+      {currentInstruction !== null && start && place ? (
         <View
           style={[
             styles.navigationCardWrapper,
@@ -750,11 +764,16 @@ export default function HomeScreen() {
           ]}
         >
           <InstructionBanner
-            instruction={firstInstruction}
+            instruction={currentInstruction}
+            allSteps={navSteps}
+            currentStepIndex={stepIndex}
             startName={start.name}
             destinationName={place.name}
             showRoute={showRoute}
+            hasNextStep={stepIndex < navSteps.length - 1}
             onToggleRoute={() => setShowRoute((prev) => !prev)}
+            onNextStep={handleNextStep}
+            onQrScan={handleRelocateWithQr}
             onCancel={clearNavigation}
           />
         </View>
