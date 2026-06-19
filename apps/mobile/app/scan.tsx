@@ -95,18 +95,24 @@ export default function ScanScreen() {
         <Text style={styles.title}>Scan a location QR</Text>
 
         <View style={styles.frameWrap}>
-          <View style={styles.frame} />
+          <View style={styles.frameZone}>
+            <View style={styles.frame} />
 
-          {error ? (
-            <View style={styles.messageBox}>
-              <Text style={styles.errorText}>{error}</Text>
-              <Pressable style={styles.button} onPress={scanAgain}>
-                <Text style={styles.buttonText}>Scan again</Text>
-              </Pressable>
+            <View style={styles.caption}>
+              {error ? (
+                <View style={styles.messageBox}>
+                  <Text style={styles.errorText}>{error}</Text>
+                  <Pressable style={styles.button} onPress={scanAgain}>
+                    <Text style={styles.buttonText}>Scan again</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Text style={styles.hint}>
+                  Point your camera at a QR sticker
+                </Text>
+              )}
             </View>
-          ) : (
-            <Text style={styles.hint}>Point your camera at a QR sticker</Text>
-          )}
+          </View>
         </View>
 
         <Pressable
@@ -153,12 +159,23 @@ const styles = StyleSheet.create({
     // for aiming, and it leaves the lower area for the hint + Close control.
     paddingBottom: 96,
   },
+  frameZone: {
+    width: 240,
+    height: 240,
+  },
   frame: {
     width: 240,
     height: 240,
     borderRadius: 20,
     borderWidth: 3,
     borderColor: "rgba(255,255,255,0.9)",
+  },
+  caption: {
+    position: "absolute",
+    top: "100%",
+    left: 0,
+    right: 0,
+    alignItems: "center",
   },
   hint: {
     marginTop: 24,
