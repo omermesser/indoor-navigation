@@ -10,24 +10,31 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { SelectedPlaceProvider } from "@/src/context/selected-place-context";
+import { AuthProvider } from "@/src/context/auth-context";
+import { usePreferences } from "@/src/hooks/use-preferences";
 
 export const unstable_settings = {
   anchor: "(tabs)",
 };
 
-export default function RootLayout() {
-  const colorScheme = useColorScheme();
+function ThemedApp() {
+  const osScheme = useColorScheme();
+  const { prefs } = usePreferences();
+
+  const scheme =
+    prefs.theme === "system" ? osScheme :
+    prefs.theme === "dark"   ? "dark"   : "light";
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-        <SelectedPlaceProvider>
+    <ThemeProvider value={scheme === "dark" ? DarkTheme : DefaultTheme}>
+      <SelectedPlaceProvider>
         <Stack>
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="login" options={{ headerShown: false }} />
           <Stack.Screen name="sign-up" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="search" options={{ headerShown: false }} />
+          <Stack.Screen name="settings" options={{ headerShown: false }} />
           <Stack.Screen
             name="scan"
             options={{ presentation: "modal", headerShown: false }}
@@ -41,9 +48,18 @@ export default function RootLayout() {
             options={{ presentation: "modal", title: "Modal" }}
           />
         </Stack>
-        </SelectedPlaceProvider>
-        <StatusBar style="auto" />
-      </ThemeProvider>
+      </SelectedPlaceProvider>
+      <StatusBar style="auto" />
+    </ThemeProvider>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <ThemedApp />
+      </AuthProvider>
     </GestureHandlerRootView>
   );
 }

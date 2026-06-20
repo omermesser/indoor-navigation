@@ -41,6 +41,31 @@ async function request<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+async function put<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    let errorMessage = `Request failed with status ${response.status}`;
+    let errorCode: string | undefined;
+
+    try {
+      const payload = (await response.json()) as ApiErrorPayload;
+      if (payload?.error?.message) errorMessage = payload.error.message;
+      if (payload?.error?.code) errorCode = payload.error.code;
+    } catch {
+      // ignore
+    }
+
+    throw new ApiRequestError(errorMessage, errorCode);
+  }
+
+  return (await response.json()) as T;
+}
+
 async function post<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(`${baseUrl}${path}`, {
     method: "POST",
@@ -94,6 +119,10 @@ export async function registerUser(req: RegisterRequest): Promise<AuthResponse> 
 
 export async function loginUser(req: LoginRequest): Promise<AuthResponse> {
   return post<AuthResponse>("/api/auth/login", req);
+}
+
+export async function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+  await put<{ success: boolean }>("/api/auth/password", { userId, currentPassword, newPassword });
 }
 
 export function getApiBaseUrl(): string {

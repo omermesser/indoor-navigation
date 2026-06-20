@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import {
-  Alert,
   Animated,
   Image,
   Modal,
@@ -94,13 +93,14 @@ export function HamburgerMenu() {
             <View style={styles.divider} />
 
             <Pressable
-              style={[styles.item, styles.itemDisabled]}
-              onPress={() =>
-                Alert.alert("Coming Soon", "Settings will be available in a future update.")
-              }
+              style={styles.item}
+              onPress={() => {
+                closeMenu();
+                setTimeout(() => router.push("/settings"), 220);
+              }}
             >
-              <IconSymbol name="gearshape" size={22} color="#94a3b8" />
-              <Text style={[styles.itemText, styles.itemTextDisabled]}>Settings</Text>
+              <IconSymbol name="gearshape" size={22} color="#0a3d30" />
+              <Text style={styles.itemText}>Settings</Text>
             </Pressable>
           </Animated.View>
         </Pressable>
@@ -151,15 +151,9 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     paddingHorizontal: 8,
   },
-  itemDisabled: {
-    opacity: 0.45,
-  },
   itemText: {
     fontSize: 17,
     fontWeight: "600",
     color: "#0a3d30",
-  },
-  itemTextDisabled: {
-    color: "#64748b",
   },
 });
