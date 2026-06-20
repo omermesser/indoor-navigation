@@ -83,7 +83,7 @@ export function HamburgerMenu() {
               style={styles.item}
               onPress={() => {
                 closeMenu();
-                setTimeout(() => router.push("/(tabs)/"), 220);
+                setTimeout(() => router.push("/(tabs)"), 220);
               }}
             >
               <IconSymbol name="map" size={22} color="#0a3d30" />

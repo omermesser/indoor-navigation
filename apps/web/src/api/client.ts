@@ -10,24 +10,91 @@ import type {
   Floor,
   BuildingsResponse,
   FloorsResponse,
+  LoginRequest,
+  RegisterRequest,
+  AuthResponse,
+  AuthUser,
+  MeResponse,
+  ApiErrorPayload,
 } from "@indoor/map-types";
-
 type FloorInput = Omit<Floor, "id" | "buildingId">;
+// The owner is taken from the authenticated session server-side, so callers
+// only supply the descriptive fields.
+type BuildingInput = Omit<Building, "id" | "ownerId">;
 
-const baseUrl = "http://localhost:3001";
+const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3001";
 
+// withCredentials lets the browser store the httpOnly auth cookie from the
+// login/register Set-Cookie response and send it on every subsequent request.
 const axiosInstance = axios.create({
   baseURL: baseUrl,
+  withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
 });
 
+/** Extracts the API error code (if any) from a failed axios request. */
+export function getApiErrorCode(
+  error: unknown,
+): ApiErrorPayload["error"]["code"] | undefined {
+  if (axios.isAxiosError(error)) {
+    const data = error.response?.data as ApiErrorPayload | undefined;
+    return data?.error?.code;
+  }
+  return undefined;
+}
+
 export const api = {
+  // Auth
+  login: async (req: LoginRequest): Promise<AuthResponse> => {
+    const res = await axiosInstance.post<AuthResponse>("/api/auth/login", req);
+    return res.data;
+  },
+  register: async (req: RegisterRequest): Promise<AuthResponse> => {
+    const res = await axiosInstance.post<AuthResponse>(
+      "/api/auth/register",
+      req,
+    );
+    return res.data;
+  },
+  fetchMe: async (): Promise<AuthUser> => {
+    const res = await axiosInstance.get<MeResponse>("/api/auth/me");
+    return res.data.user;
+  },
+  logout: async (): Promise<void> => {
+    await axiosInstance.post("/api/auth/logout");
+  },
+
   // Buildings & floors
   fetchBuildings: async (): Promise<Building[]> => {
     const res = await axiosInstance.get<BuildingsResponse>("/api/buildings");
     return res.data.buildings;
+  },
+  // Buildings owned by the current user (powers the dashboard).
+  fetchMyBuildings: async (): Promise<Building[]> => {
+    const res =
+      await axiosInstance.get<BuildingsResponse>("/api/buildings/mine");
+    return res.data.buildings;
+  },
+  createBuilding: async (input: BuildingInput): Promise<Building> => {
+    const res = await axiosInstance.post<Building>("/api/buildings", input);
+    return res.data;
+  },
+  updateBuilding: async (
+    buildingId: string,
+    patch: Partial<BuildingInput>,
+  ): Promise<Building> => {
+    const res = await axiosInstance.put<Building>(
+      `/api/buildings/${encodeURIComponent(buildingId)}`,
+      patch,
+    );
+    return res.data;
+  },
+  deleteBuilding: async (buildingId: string): Promise<void> => {
+    await axiosInstance.delete(
+      `/api/buildings/${encodeURIComponent(buildingId)}`,
+    );
   },
   fetchFloors: async (buildingId: string): Promise<Floor[]> => {
     const res = await axiosInstance.get<FloorsResponse>(

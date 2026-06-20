@@ -4,7 +4,10 @@ import { fetchSearch } from "@/src/api/maps-client";
 
 type SearchStatus = "idle" | "loading" | "success" | "error";
 
-export function useSearch(query: string): {
+export function useSearch(
+  query: string,
+  buildingId?: string,
+): {
   results: SearchResult[];
   status: SearchStatus;
 } {
@@ -24,7 +27,7 @@ export function useSearch(query: string): {
     let isActive = true;
 
     const timer = setTimeout(() => {
-      void fetchSearch(trimmed)
+      void fetchSearch(trimmed, buildingId)
         .then((response) => {
           if (!isActive) return;
           setResults(response.results);
@@ -41,7 +44,7 @@ export function useSearch(query: string): {
       isActive = false;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, buildingId]);
 
   return { results, status };
 }

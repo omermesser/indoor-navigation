@@ -11,12 +11,14 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useSelectedPlace } from "@/src/context/selected-place-context";
+import { useSelectedBuilding } from "@/src/context/selected-building-context";
 import { resolveScannedValue } from "@/src/qr/resolve-qr";
 
 export default function ScanScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { setStart } = useSelectedPlace();
+  const { setSelectedBuildingId } = useSelectedBuilding();
   const [permission, requestPermission] = useCameraPermissions();
   const [error, setError] = useState<string | null>(null);
   // Camera fires onBarcodeScanned continuously; this lock makes us act once.
@@ -39,8 +41,11 @@ export default function ScanScreen() {
 
     const result = await resolveScannedValue(value);
     if (result.ok) {
+      // Honor the QR's building: switch to it (the bootstrap loads it), set the
+      // scanned node as the start, and land on the map.
+      setSelectedBuildingId(result.place.buildingId);
       setStart(result.place);
-      router.back();
+      router.replace("/(tabs)");
       return;
     }
 

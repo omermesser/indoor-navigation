@@ -16,8 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { registerUser } from "@/src/api/maps-client";
-import { useAuth } from "@/src/context/auth-context";
+import { useAuth } from "@/src/auth/auth-context";
 
 function validateEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -26,7 +25,7 @@ function validateEmail(email: string) {
 export default function SignUpScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { login } = useAuth();
+  const { signUp } = useAuth();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -130,9 +129,8 @@ export default function SignUpScreen() {
 
     setLoading(true);
     try {
-      const response = await registerUser({ fullName: fullName.trim(), email: email.trim(), password });
-      login(response.user);
-      router.replace("/(tabs)");
+      await signUp(fullName.trim(), email.trim(), password);
+      router.replace("/maps");
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (code === "EMAIL_ALREADY_EXISTS") {

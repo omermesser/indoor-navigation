@@ -150,6 +150,9 @@ export const BuildingSchema = z.object({
   name: z.string(),
   code: z.string().optional(),
   address: z.string().optional(),
+  // The user who created and owns this map. Required: every building has an
+  // owner, and only the owner may edit it (its floors and all map entities).
+  ownerId: z.string(),
 });
 export type Building = z.infer<typeof BuildingSchema>;
 

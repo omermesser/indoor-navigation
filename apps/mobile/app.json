@@ -50,7 +50,8 @@
         {
           "cameraPermission": "Allow IndoorNav to use the camera to scan QR codes for your location."
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

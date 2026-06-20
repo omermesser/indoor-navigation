@@ -13,7 +13,7 @@ import {
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
 
 import SkiaMapCanvas from "@/src/components/map/skia-map-canvas";
 import { StaleDataBadge } from "@/src/components/StaleDataBadge";
@@ -21,14 +21,12 @@ import { useMapBootstrap } from "@/src/hooks/use-map-bootstrap";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { HamburgerMenu } from "@/src/components/HamburgerMenu";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
+import { useSelectedBuilding } from "@/src/context/selected-building-context";
 import { usePreferences } from "@/src/hooks/use-preferences";
 import { findRoute, computeInstructions } from "@indoor/algorithms";
 import type { RouteInstruction } from "@indoor/algorithms";
 import type { FloorMap } from "@indoor/map-types";
 import InstructionBanner from "@/src/components/navigation/instruction-banner";
-
-const ACTIVE_ZOOM_BUTTON_COLOR = "#1cb89a";
-const DISABLED_ZOOM_BUTTON_COLOR = "#74b5a5";
 
 const FIT_PADDING = 18;
 // Comfort band for the initial fit, and the hard zoom limits, in screen px per
@@ -153,6 +151,7 @@ export default function HomeScreen() {
   const {
     status,
     errorMessage,
+    building,
     floorMap,
     floors,
     floor,
@@ -164,6 +163,8 @@ export default function HomeScreen() {
     selectFloor,
   } = useMapBootstrap();
   const { place, setPlace, start, setStart } = useSelectedPlace();
+  const { selectedBuildingId, hydrated: buildingHydrated } =
+    useSelectedBuilding();
   const { prefs } = usePreferences();
   const [showRoute, setShowRoute] = useState(true);
   const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
@@ -538,10 +539,6 @@ export default function HomeScreen() {
     () => new Map(floors.map((f) => [f.id, f.level])),
     [floors],
   );
-  const isMultiFloor = segments.length > 1;
-  const routeSequenceText = segments
-    .map((s) => floorNameById.get(s.floorId) ?? s.floorId)
-    .join(" → ");
   // While floors are still loading in the background, a cross-floor route may not
   // be computable yet — hold off on "no route" until the load has settled (every
   // floor fetched, fell back to cache, or was given up).
@@ -630,6 +627,20 @@ export default function HomeScreen() {
     }
   };
 
+  // Wait for building:last to hydrate before deciding — otherwise a deep-link/
+  // anchor entry bounces to /maps before the stored building loads.
+  if (!buildingHydrated) {
+    return (
+      <View style={styles.bootScreen}>
+        <ActivityIndicator size="large" color="#174c8f" />
+      </View>
+    );
+  }
+  // No map chosen — bounce to the maps home to pick/scan/enter one.
+  if (!selectedBuildingId) {
+    return <Redirect href="/maps" />;
+  }
+
   return (
     <View
       style={[
@@ -643,19 +654,37 @@ export default function HomeScreen() {
     >
       <View style={styles.controlsSection}>
         <View style={styles.controlsTopRow}>
-          <Pressable style={styles.floorIndicator} onPress={toggleFloorPicker}>
-            <Text style={styles.floorIndicatorText}>{floor?.name ?? "—"}</Text>
-            <IconSymbol
-              name={floorPickerExpanded ? "chevron.up" : "chevron.down"}
-              size={16}
-              color="#1cb89a"
-            />
-          </Pressable>
+          <View style={styles.topRowLeft}>
+            {/* Building name doubles as a "switch map" affordance (back to home). */}
+            <Pressable
+              style={styles.mapsButton}
+              onPress={() => router.replace("/maps")}
+              accessibilityLabel="Switch map"
+            >
+              <Text style={styles.mapsButtonText} numberOfLines={1}>
+                ‹ {building?.name ?? "Maps"}
+              </Text>
+            </Pressable>
 
-          <StaleDataBadge
-            usingCachedData={usingCachedData}
-            hasMissingFloors={hasMissingFloors}
-          />
+            <Pressable style={styles.floorIndicator} onPress={toggleFloorPicker}>
+              <Text style={styles.floorIndicatorText}>{floor?.name ?? "—"}</Text>
+              <IconSymbol
+                name={floorPickerExpanded ? "chevron.up" : "chevron.down"}
+                size={16}
+                color="#1cb89a"
+              />
+            </Pressable>
+
+            {/* Only warn once the refresh has settled — never while a request is
+                still in flight (otherwise the ⚠ flashes on every launch). */}
+            {loadSettled ? (
+              <StaleDataBadge
+                usingCachedData={usingCachedData}
+                hasMissingFloors={hasMissingFloors}
+                onRetry={reload}
+              />
+            ) : null}
+          </View>
 
           <View style={styles.topRowActions}>
             <Pressable
@@ -888,6 +917,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#f2faf8",
   },
+  bootScreen: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#f7fafc",
+  },
   mapContainer: {
     flex: 1,
     alignItems: "center",
@@ -898,22 +933,6 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderRadius: 14,
     backgroundColor: "#d8f0ea",
-  },
-  mapHorizontalScroll: {
-    flex: 1,
-  },
-  mapHorizontalContent: {
-    alignItems: "flex-start",
-  },
-  mapScroll: {
-    flex: 1,
-  },
-  mapScrollContent: {
-    alignItems: "flex-start",
-  },
-  rotatedMapFrame: {
-    alignItems: "center",
-    justifyContent: "center",
   },
   controlsSection: {
     gap: 8,
@@ -1043,15 +1062,6 @@ const styles = StyleSheet.create({
     lineHeight: 30,
     textAlign: "center",
   },
-  zoomResetButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 10,
-  },
-  zoomResetButtonText: {
-    color: "#ffffff",
-    fontWeight: "700",
-  },
   compassOverlay: {
     position: "absolute",
     bottom: 12,
@@ -1059,6 +1069,24 @@ const styles = StyleSheet.create({
     zIndex: 10,
     alignItems: "center",
     gap: 8,
+  },
+  topRowLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 1,
+  },
+  mapsButton: {
+    backgroundColor: "#eef3f9",
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 10,
+    maxWidth: 130,
+  },
+  mapsButtonText: {
+    color: "#174c8f",
+    fontWeight: "700",
+    fontSize: 13,
   },
   topRowActions: {
     flexDirection: "row",
