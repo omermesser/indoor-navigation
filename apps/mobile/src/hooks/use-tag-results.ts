@@ -4,7 +4,10 @@ import { fetchByTag } from "@/src/api/maps-client";
 
 type Status = "idle" | "loading" | "success" | "error";
 
-export function useTagResults(tag: string | null): {
+export function useTagResults(
+  tag: string | null,
+  buildingId?: string,
+): {
   tagResults: SearchResult[];
   tagStatus: Status;
 } {
@@ -21,7 +24,7 @@ export function useTagResults(tag: string | null): {
     setTagStatus("loading");
     let isActive = true;
 
-    void fetchByTag(tag)
+    void fetchByTag(tag, buildingId)
       .then((response) => {
         if (!isActive) return;
         setTagResults(response.results);
@@ -36,7 +39,7 @@ export function useTagResults(tag: string | null): {
     return () => {
       isActive = false;
     };
-  }, [tag]);
+  }, [tag, buildingId]);
 
   return { tagResults, tagStatus };
 }

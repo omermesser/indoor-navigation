@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 export interface SelectedPlace {
   id: string;
   kind: "room" | "poi" | "qr";
+  /** The building this place belongs to (the currently open map). */
+  buildingId: string;
   floorId: string;
   nodeId?: string;
   name: string;

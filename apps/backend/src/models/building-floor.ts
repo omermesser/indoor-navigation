@@ -13,8 +13,18 @@ const transform = {
 const BuildingSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
-    code: String,
+    // Short, human-friendly code used to open the map on mobile ("enter code").
+    // Stored uppercase and unique when present (sparse so code-less buildings
+    // don't collide on a null value).
+    code: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      index: { unique: true, sparse: true },
+    },
     address: String,
+    // Owner (User id). Every building is owned; only the owner may edit it.
+    ownerId: { type: String, required: true, index: true },
   },
   { toJSON: transform, toObject: transform },
 );

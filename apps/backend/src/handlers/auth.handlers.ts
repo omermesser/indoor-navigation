@@ -3,7 +3,9 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { badRequest, conflict, unauthorized } from "../errors.js";
 import { UserModel } from "../models/user.js";
-import type { AuthResponse } from "@indoor/map-types";
+import { signAuthToken } from "../lib/jwt.js";
+import { setAuthCookie, clearAuthCookie } from "../lib/auth-cookie.js";
+import type { AuthResponse, MeResponse } from "@indoor/map-types";
 
 const RegisterSchema = z.object({
   fullName: z.string().min(1),
@@ -32,8 +34,11 @@ export const register = async (
   const passwordHash = await bcrypt.hash(password, 10);
   const user = await UserModel.create({ fullName, email: normalizedEmail, passwordHash });
 
+  const token = signAuthToken(user.id);
+  setAuthCookie(res, token);
   res.status(201).json({
     user: { id: user.id, email: user.email, fullName: user.fullName },
+    token,
   });
 };
 
@@ -75,7 +80,22 @@ export const login = async (
   if (!user || !(await bcrypt.compare(password, user.passwordHash)))
     unauthorized("INVALID_CREDENTIALS", "Invalid credentials.");
 
+  const token = signAuthToken(user!.id);
+  setAuthCookie(res, token);
   res.json({
     user: { id: user!.id, email: user!.email, fullName: user!.fullName },
+    token,
   });
+};
+
+export const me = async (
+  req: Request,
+  res: Response<MeResponse>,
+): Promise<void> => {
+  res.json({ user: req.user! });
+};
+
+export const logout = (_req: Request, res: Response): void => {
+  clearAuthCookie(res);
+  res.status(204).end();
 };

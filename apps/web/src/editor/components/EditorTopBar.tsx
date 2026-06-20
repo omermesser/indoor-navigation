@@ -1,6 +1,8 @@
 import { useState, type ChangeEvent } from "react";
+import { useNavigate } from "react-router-dom";
 import { useEditorContext } from "../context/EditorContext";
 import { ActionButton } from "../../components/ui/ActionButton";
+import { useAuth } from "../../auth/AuthContext";
 
 const fieldClassName =
   "w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15";
@@ -9,8 +11,10 @@ const fieldLabelClassName =
   "text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-slate-500";
 
 export const EditorTopBar = () => {
-  const { map, floors, loadFloor, createFloor, deleteFloor, syncStatus, isLoading } =
+  const { building, map, floors, loadFloor, createFloor, deleteFloor, syncStatus, isLoading } =
     useEditorContext();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   const [isAdding, setIsAdding] = useState(false);
   const [name, setName] = useState("");
@@ -66,8 +70,22 @@ export const EditorTopBar = () => {
           alt="Indoor Navigation"
           className="h-7 w-auto object-contain"
         />
+<<<<<<< HEAD
         <div className="text-lg font-bold tracking-tight text-blue-700">
           {map.name}
+=======
+        <ActionButton
+          variant="ghost"
+          size="sm"
+          className="h-8 shrink-0 px-2 text-slate-600"
+          onClick={() => navigate("/")}
+          aria-label="Back to my maps"
+        >
+          ← My maps
+        </ActionButton>
+        <div className="max-w-44 truncate text-lg font-bold tracking-tight text-blue-700" title={building.name}>
+          {building.name}
+>>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
         </div>
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-slate-300">/</span>
@@ -81,7 +99,9 @@ export const EditorTopBar = () => {
             aria-label="Active floor"
           >
             {floors.length === 0 ? (
-              <option value={map.floorId}>{map.name}</option>
+              <option value={map.floorId}>
+                {isLoading ? "Loading…" : map.name}
+              </option>
             ) : (
               floors.map((floor) => (
                 <option key={floor.id} value={floor.id}>
@@ -146,6 +166,26 @@ export const EditorTopBar = () => {
         </div>
         <ActionButton variant="primary" size="sm" className="h-8 px-4">
           Export
+        </ActionButton>
+        <div className="mx-1 h-4 w-px bg-slate-200" />
+        {user ? (
+          <span
+            className="hidden max-w-32 truncate text-xs font-medium text-slate-500 sm:inline"
+            title={user.email}
+          >
+            {user.fullName}
+          </span>
+        ) : null}
+        <ActionButton
+          variant="ghost"
+          size="sm"
+          className="h-8"
+          onClick={() => {
+            void logout();
+          }}
+          aria-label="Log out"
+        >
+          Logout
         </ActionButton>
       </div>
 

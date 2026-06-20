@@ -6,6 +6,8 @@ interface StaleDataBadgeProps {
   usingCachedData: boolean;
   /** One or more floors couldn't be loaded at all. */
   hasMissingFloors: boolean;
+  /** Optional: retry the map refresh (shown as a button in the tooltip). */
+  onRetry?: () => void;
 }
 
 /**
@@ -16,6 +18,7 @@ interface StaleDataBadgeProps {
 export function StaleDataBadge({
   usingCachedData,
   hasMissingFloors,
+  onRetry,
 }: StaleDataBadgeProps) {
   const [open, setOpen] = useState(false);
 
@@ -46,9 +49,22 @@ export function StaleDataBadge({
       </Pressable>
 
       {open ? (
-        <Pressable style={styles.tooltip} onPress={() => setOpen(false)}>
-          <Text style={styles.tooltipText}>{lines.join("\n\n")}</Text>
-        </Pressable>
+        <View style={styles.tooltip}>
+          <Pressable onPress={() => setOpen(false)}>
+            <Text style={styles.tooltipText}>{lines.join("\n\n")}</Text>
+          </Pressable>
+          {onRetry ? (
+            <Pressable
+              style={styles.retryButton}
+              onPress={() => {
+                setOpen(false);
+                onRetry();
+              }}
+            >
+              <Text style={styles.retryText}>Tap to retry</Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
@@ -87,5 +103,17 @@ const styles = StyleSheet.create({
     color: "#f9fafb",
     fontSize: 12,
     lineHeight: 17,
+  },
+  retryButton: {
+    marginTop: 10,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#374151",
+    alignItems: "center",
+  },
+  retryText: {
+    color: "#93c5fd",
+    fontSize: 13,
+    fontWeight: "700",
   },
 });

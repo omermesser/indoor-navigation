@@ -33,9 +33,10 @@ const CreateEdgeSchema = MapEdgeSchema.omit({
   id: true,
   distanceMeters: true,
   floorIds: true,
+  floorId: true,
 });
-const CreateWallSchema = WallSchema.omit({ id: true });
-const CreateRoomSchema = RoomSchema.omit({ id: true });
+const CreateWallSchema = WallSchema.omit({ id: true, floorId: true });
+const CreateRoomSchema = RoomSchema.omit({ id: true, floorId: true });
 
 const UpdateMapNodeSchema = z.union([
   PointNodeSchema.omit({ id: true, floorId: true }).partial(),
@@ -248,6 +249,18 @@ export const createEdge = async (
     badRequest("Floor not found");
   }
 
+  const floorIds = [...new Set([fromNode!.floorId, toNode!.floorId])];
+
+  // Both endpoints must live in the same building as the route's floor — stops
+  // an owner from wiring an edge into someone else's map via foreign node ids.
+  const floorsInBuilding = await FloorModel.countDocuments({
+    _id: { $in: floorIds },
+    buildingId: floor!.buildingId,
+  });
+  if (floorsInBuilding !== floorIds.length) {
+    badRequest("Nodes must belong to this building");
+  }
+
   const isCrossFloor = fromNode!.floorId !== toNode!.floorId;
   // Cross-floor (portal) edges connect different coordinate spaces, so pixel
   // distance is meaningless — use a transition cost. Same-floor uses real distance.
@@ -256,10 +269,9 @@ export const createEdge = async (
     : distanceBetween(fromNode!.position, toNode!.position) *
       floor!.metersPerPixel;
 
-  const floorIds = [...new Set([fromNode!.floorId, toNode!.floorId])];
-
   const edgeDoc = new EdgeModel({
     ...edgeInput,
+    floorId: req.params.floorId,
     floorIds,
     distanceMeters,
   });
@@ -307,7 +319,10 @@ export const createWall = async (
     badRequest(`Invalid wall data: ${result.error.message}`);
   }
 
-  const wallDoc = new WallModel(result.data);
+  const wallDoc = new WallModel({
+    ...result.data,
+    floorId: req.params.floorId,
+  });
   await wallDoc.save();
   res.status(201).json(wallDoc);
 };
@@ -351,7 +366,10 @@ export const createRoom = async (
     badRequest(`Invalid room data: ${result.error.message}`);
   }
 
-  const roomDoc = new RoomModel(result.data);
+  const roomDoc = new RoomModel({
+    ...result.data,
+    floorId: req.params.floorId,
+  });
   await roomDoc.save();
   res.status(201).json(roomDoc);
 };

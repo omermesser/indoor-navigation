@@ -6,18 +6,19 @@ import type {
   MapNode,
   Room,
 } from "@indoor/map-types";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import {
-  fetchBuildings,
+  fetchBuilding,
   fetchFloorMap,
   fetchFloors,
 } from "@/src/api/maps-client";
+import { useSelectedBuilding } from "@/src/context/selected-building-context";
+import { recordRecentBuilding } from "@/src/hooks/use-recent-buildings";
 
 type BootstrapStatus = "idle" | "loading" | "success" | "error";
 
-const LAST_BUILDING_KEY = "building:last";
 const metaKey = (buildingId: string) => `building:${buildingId}:meta`;
 const floorKey = (floorId: string) => `floor_map:${floorId}`;
 
@@ -76,7 +77,6 @@ async function persistMeta(building: Building, floors: Floor[]): Promise<void> {
       metaKey(building.id),
       JSON.stringify({ building, floors } satisfies CachedMeta),
     );
-    await AsyncStorage.setItem(LAST_BUILDING_KEY, building.id);
   } catch {
     // Best-effort cache.
   }
@@ -90,11 +90,34 @@ async function persistFloor(map: FloorMap): Promise<void> {
   }
 }
 
-async function loadCachedMeta(): Promise<CachedMeta | null> {
+// Single-map cache: keep only the given building's data and drop every other
+// building's meta + any floor_map not belonging to it. `building:last` (no
+// `:meta` suffix) and `buildings:recents` (different prefix) are left untouched.
+async function pruneCacheToBuilding(
+  buildingId: string,
+  floorIds: string[],
+): Promise<void> {
   try {
-    const lastId = await AsyncStorage.getItem(LAST_BUILDING_KEY);
-    if (!lastId) return null;
-    const raw = await AsyncStorage.getItem(metaKey(lastId));
+    const keep = new Set<string>([
+      metaKey(buildingId),
+      ...floorIds.map(floorKey),
+    ]);
+    const keys = await AsyncStorage.getAllKeys();
+    const stale = keys.filter(
+      (k) =>
+        ((k.startsWith("building:") && k.endsWith(":meta")) ||
+          k.startsWith("floor_map:")) &&
+        !keep.has(k),
+    );
+    if (stale.length) await AsyncStorage.multiRemove(stale);
+  } catch {
+    // Best-effort cache.
+  }
+}
+
+async function loadCachedMeta(buildingId: string): Promise<CachedMeta | null> {
+  try {
+    const raw = await AsyncStorage.getItem(metaKey(buildingId));
     return raw ? (JSON.parse(raw) as CachedMeta) : null;
   } catch {
     return null;
@@ -107,6 +130,26 @@ export async function loadCachedFloor(
   try {
     const raw = await AsyncStorage.getItem(floorKey(floorId));
     return raw ? (JSON.parse(raw) as FloorMap) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The single cached building under the single-map cache — whichever building's
+ * `*:meta` is currently on disk, independent of the current selection. This is
+ * what "continue where you left off" reflects, so tapping a non-cached recent
+ * (which repoints `building:last`) can't blank it out.
+ */
+export async function loadCachedBuilding(): Promise<Building | null> {
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const metaK = keys.find(
+      (k) => k.startsWith("building:") && k.endsWith(":meta"),
+    );
+    if (!metaK) return null;
+    const raw = await AsyncStorage.getItem(metaK);
+    return raw ? (JSON.parse(raw) as CachedMeta).building : null;
   } catch {
     return null;
   }
@@ -131,17 +174,52 @@ export function useMapBootstrap(): MapBootstrapState & {
   );
   const [loadSettled, setLoadSettled] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
+  const { selectedBuildingId } = useSelectedBuilding();
+  // Which building's data is currently loaded, so we can detect a switch.
+  const loadedBuildingIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     let isActive = true;
 
-    // Online: floors list + the entry floor first (fast paint), then the rest in
-    // the background. A background floor that fails to fetch falls back to its
-    // cached copy (marked stale); if there's no cache it's recorded as missing.
-    async function online(): Promise<void> {
-      const { buildings } = await fetchBuildings();
-      const nextBuilding = buildings[0];
-      if (!nextBuilding) throw new Error("No buildings found");
+    // 1) Paint the last-known map from cache immediately (no spinner). Returns
+    // true only if we had enough cache to show the entry floor.
+    async function hydrateFromCache(): Promise<boolean> {
+      if (!selectedBuildingId) return false;
+      const meta = await loadCachedMeta(selectedBuildingId);
+      if (!isActive || !meta) return false;
+      const entry = meta.floors[0];
+      if (!entry) return false;
+
+      const maps: Record<string, FloorMap> = {};
+      const missing = new Set<string>();
+      for (const f of meta.floors) {
+        const cached = await loadCachedFloor(f.id);
+        if (cached) maps[f.id] = cached;
+        else missing.add(f.id);
+      }
+      if (!isActive || !maps[entry.id]) return false;
+
+      setBuilding(meta.building);
+      setFloors(meta.floors);
+      setMapsByFloorId(maps);
+      setMissingFloorIds(missing);
+      setSelectedFloorId((current) => current ?? entry.id);
+      setFromCache(true); // unverified cache → freshness warning shows
+      setStatus("success");
+      setErrorMessage(null);
+      // A cache/offline open counts as a recent too (revalidate may never run
+      // offline), so the building stays reachable from the maps home.
+      void recordRecentBuilding(meta.building);
+      return true;
+    }
+
+    // 2) Refresh from the network: floors list + entry floor first (fast), then
+    // the rest in the background. A background floor that fails to fetch falls
+    // back to its cached copy (marked stale); if there's no cache it's missing.
+    async function revalidate(): Promise<void> {
+      if (!selectedBuildingId) return;
+      const nextBuilding = await fetchBuilding(selectedBuildingId);
+      void recordRecentBuilding(nextBuilding);
 
       const { floors: nextFloors } = await fetchFloors(nextBuilding.id);
       if (nextFloors.length === 0) throw new Error("No floors found");
@@ -149,20 +227,43 @@ export function useMapBootstrap(): MapBootstrapState & {
 
       setBuilding(nextBuilding);
       setFloors(nextFloors);
-      setFromCache(false);
       void persistMeta(nextBuilding, nextFloors);
+      // Cache only the latest map — evict any previously-cached building's data.
+      void pruneCacheToBuilding(
+        nextBuilding.id,
+        nextFloors.map((f) => f.id),
+      );
+
+      // Reconcile against the fresh floor list: drop stale/missing markers for
+      // floors that no longer exist (otherwise a removed floor keeps the ⚠ lit
+      // forever), and re-select the entry floor if the selected one is gone.
+      const liveIds = new Set(nextFloors.map((f) => f.id));
+      const pruneToLive = (prev: Set<string>) => {
+        const next = new Set<string>();
+        for (const id of prev) if (liveIds.has(id)) next.add(id);
+        return next.size === prev.size ? prev : next;
+      };
+      setStaleFloorIds(pruneToLive);
+      setMissingFloorIds(pruneToLive);
+      setSelectedFloorId((current) =>
+        current && liveIds.has(current) ? current : nextFloors[0].id,
+      );
 
       const entry = nextFloors[0];
       const entryMap = await fetchFloorMap(entry.id);
       if (!isActive) return;
 
-      setMapsByFloorId({ [entry.id]: entryMap });
-      setSelectedFloorId((current) => current ?? entry.id);
+      setMapsByFloorId((prev) => ({ ...prev, [entry.id]: entryMap }));
+      setMissingFloorIds((prev) => {
+        const next = new Set(prev);
+        next.delete(entry.id);
+        return next;
+      });
       setStatus("success");
       setErrorMessage(null);
+      setFromCache(false); // visible floor is now verified-fresh → clear warning
       void persistFloor(entryMap);
 
-      // Background-load the remaining floors; on failure, fall back to cache.
       const rest = nextFloors.filter((f) => f.id !== entry.id);
       await Promise.allSettled(
         rest.map(async (f) => {
@@ -170,6 +271,16 @@ export function useMapBootstrap(): MapBootstrapState & {
             const map = await fetchFloorMap(f.id);
             if (!isActive) return;
             setMapsByFloorId((prev) => ({ ...prev, [f.id]: map }));
+            setStaleFloorIds((prev) => {
+              const next = new Set(prev);
+              next.delete(f.id);
+              return next;
+            });
+            setMissingFloorIds((prev) => {
+              const next = new Set(prev);
+              next.delete(f.id);
+              return next;
+            });
             void persistFloor(map);
           } catch {
             const cached = await loadCachedFloor(f.id);
@@ -183,61 +294,52 @@ export function useMapBootstrap(): MapBootstrapState & {
           }
         }),
       );
-      if (isActive) setLoadSettled(true);
-    }
-
-    // Offline: rebuild from whatever was cached.
-    async function offline(): Promise<void> {
-      const meta = await loadCachedMeta();
-      if (!isActive) return;
-      if (!meta) {
-        setStatus("error");
-        setErrorMessage(
-          "No saved map yet — connect to the internet once to download this building.",
-        );
-        setLoadSettled(true);
-        return;
-      }
-
-      const maps: Record<string, FloorMap> = {};
-      const missing = new Set<string>();
-      for (const f of meta.floors) {
-        const cached = await loadCachedFloor(f.id);
-        if (cached) maps[f.id] = cached;
-        else missing.add(f.id);
-      }
-      if (!isActive) return;
-
-      setBuilding(meta.building);
-      setFloors(meta.floors);
-      setMapsByFloorId(maps);
-      setFromCache(true);
-      setMissingFloorIds(missing);
-
-      const entry = meta.floors[0];
-      if (entry && maps[entry.id]) {
-        setSelectedFloorId((current) => current ?? entry.id);
-        setStatus("success");
-        setErrorMessage(null);
-      } else {
-        setStatus("error");
-        setErrorMessage(
-          "Saved map is incomplete — reconnect to finish downloading this building.",
-        );
-      }
-      setLoadSettled(true);
     }
 
     async function run(): Promise<void> {
-      setStatus("loading");
+      if (!selectedBuildingId) {
+        // No map chosen — the map screen redirects to the home picker.
+        setStatus("idle");
+        return;
+      }
+
+      // Switching buildings: drop the previous building's floors so they can't
+      // flash before the new one loads. A same-building reload keeps the cache.
+      if (
+        loadedBuildingIdRef.current !== null &&
+        loadedBuildingIdRef.current !== selectedBuildingId
+      ) {
+        setBuilding(null);
+        setFloors([]);
+        setMapsByFloorId({});
+        setSelectedFloorId(null);
+      }
+      loadedBuildingIdRef.current = selectedBuildingId;
+
       setErrorMessage(null);
       setStaleFloorIds(new Set());
       setMissingFloorIds(new Set());
       setLoadSettled(false);
+
+      const paintedFromCache = await hydrateFromCache();
+      if (!isActive) return;
+      // Only show the blocking spinner when there's nothing cached to show.
+      if (!paintedFromCache) setStatus("loading");
+
       try {
-        await online();
+        await revalidate();
       } catch {
-        await offline();
+        if (!isActive) return;
+        if (!paintedFromCache) {
+          setStatus("error");
+          setErrorMessage(
+            "No saved map yet — connect to the internet once to download this building.",
+          );
+        }
+        // If we painted from cache, keep showing it; fromCache stays true so the
+        // freshness warning (⚠) remains visible until a refresh succeeds.
+      } finally {
+        if (isActive) setLoadSettled(true);
       }
     }
 
@@ -245,7 +347,7 @@ export function useMapBootstrap(): MapBootstrapState & {
     return () => {
       isActive = false;
     };
-  }, [reloadTick]);
+  }, [reloadTick, selectedBuildingId]);
 
   const reload = useCallback(() => {
     setReloadTick((previous) => previous + 1);

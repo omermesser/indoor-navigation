@@ -15,7 +15,10 @@ export interface ApiErrorPayload {
       | "NOT_FOUND"
       | "INTERNAL_ERROR"
       | "UNAUTHORIZED"
+      | "FORBIDDEN"
       | "EMAIL_ALREADY_EXISTS"
+      | "CODE_ALREADY_EXISTS"
+      | "NAME_ALREADY_EXISTS"
       | "INVALID_CREDENTIALS";
     message: string;
   };
@@ -39,6 +42,11 @@ export interface AuthUser {
 }
 
 export interface AuthResponse {
+  user: AuthUser;
+  token: string;
+}
+
+export interface MeResponse {
   user: AuthUser;
 }
 

@@ -22,6 +22,7 @@ import { useTagResults } from "@/src/hooks/use-tag-results";
 import { useRecentSearches } from "@/src/hooks/use-recent-searches";
 import { useFavorites } from "@/src/hooks/use-favorites";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
+import { useSelectedBuilding } from "@/src/context/selected-building-context";
 
 type Tab = "all" | "favorites";
 
@@ -52,8 +53,14 @@ export default function SearchScreen() {
 
   const isIdle = query.trim().length < 2;
 
-  const { results, status } = useSearch(query);
-  const { tagResults, tagStatus } = useTagResults(isIdle ? activeFilter : null);
+  const { selectedBuildingId } = useSelectedBuilding();
+  const buildingScope = selectedBuildingId ?? undefined;
+
+  const { results, status } = useSearch(query, buildingScope);
+  const { tagResults, tagStatus } = useTagResults(
+    isIdle ? activeFilter : null,
+    buildingScope,
+  );
   const { recents, addRecent } = useRecentSearches();
   const { favorites, isFavorite, toggleFavorite } = useFavorites();
 
@@ -70,9 +77,11 @@ export default function SearchScreen() {
   }
 
   function placeFrom(result: SearchResult) {
+    // Search is scoped to the open map, so results belong to the current building.
     return {
       id: result.id,
       kind: result.kind,
+      buildingId: selectedBuildingId ?? "",
       floorId: result.floorId,
       nodeId: result.nodeId,
       name: result.name,
@@ -372,6 +381,7 @@ const styles = StyleSheet.create({
   },
   tabActive: {
     backgroundColor: "#1cb89a",
+<<<<<<< HEAD
   },
   tabFavorites: {
     flexDirection: "row",
@@ -381,6 +391,8 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 20,
     backgroundColor: "#FFFBE6",
+=======
+>>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
   },
   tabActiveFavorites: {
     backgroundColor: "#FFD000",
@@ -397,7 +409,11 @@ const styles = StyleSheet.create({
     color: "#FFD000",
   },
   tabTextActiveFavorites: {
+<<<<<<< HEAD
     color: "#ffffff",
+=======
+    color: "#0a3d30",
+>>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
   },
   filterScroll: {
     marginTop: 12,
@@ -420,8 +436,19 @@ const styles = StyleSheet.create({
     height: 18,
     resizeMode: "contain",
   },
+<<<<<<< HEAD
 
 
+=======
+  tabStarIcon: {
+    width: 13,
+    height: 13,
+    resizeMode: "contain",
+  },
+  tabStarIconInactive: {
+    opacity: 0.65,
+  },
+>>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
   filterLabel: {
     fontSize: 13,
     fontWeight: "600",

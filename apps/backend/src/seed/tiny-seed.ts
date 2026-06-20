@@ -14,12 +14,24 @@ export const SEEDED_FLOOR_ID = "661f00000000000000000002";
 export const SEEDED_FLOOR2_ID = "661f00000000000000000020";
 export const SEEDED_FLOOR3_ID = "661f00000000000000000030";
 
+// Dev account that owns the seeded building. Buildings require an owner, so the
+// sample map is assigned to this user; log in with these credentials to edit it.
+// (User _id is a UUID string, not an ObjectId — upserted separately in seed-db.)
+export const SEEDED_OWNER_ID = "00000000-0000-4000-8000-000000000001";
+export const seededDevUser = {
+  id: SEEDED_OWNER_ID,
+  email: "dev@indoor.test",
+  fullName: "Dev User",
+  password: "devpass123",
+};
+
 export const seededBuildings: Building[] = [
   {
     id: SEEDED_BUILDING_ID,
     name: "Central Hospital",
     code: "CH",
     address: "1 Medical Center Dr",
+    ownerId: SEEDED_OWNER_ID,
   },
 ];
 
