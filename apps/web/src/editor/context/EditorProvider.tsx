@@ -1,6 +1,7 @@
 import { useMemo, useState, useEffect, type ReactNode } from "react";
 import {
   DEFAULT_TRANSITION_METERS,
+  type Building,
   type Floor,
   type FloorMap,
   type ID,
@@ -29,7 +30,13 @@ import { api } from "../../api/client";
 import { useMapSync } from "../hooks/useMapSync";
 import { EditorContext, type EditorContextType } from "./EditorContext";
 
-export const EditorProvider = ({ children }: { children: ReactNode }) => {
+export const EditorProvider = ({
+  building,
+  children,
+}: {
+  building: Building;
+  children: ReactNode;
+}) => {
   const [map, setMap] = useState<FloorMap>(INITIAL_FLOOR_MAP);
   const [floors, setFloors] = useState<Floor[]>([]);
   // True whenever a map/floor fetch is in flight (initial load, floor switch,
@@ -59,30 +66,33 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
     setSelectionState,
   });
 
-  // Bootstrap: load the first building's floors, then its lowest-level floor.
+  // Bootstrap: load this building's floors, then its lowest-level floor.
   useEffect(() => {
+    let cancelled = false;
     async function bootstrap() {
+      setIsLoading(true);
       try {
-        const buildings = await api.fetchBuildings();
-        const building = buildings[0];
-        if (!building) throw new Error("No buildings found");
-
         const floorList = await api.fetchFloors(building.id);
+        if (cancelled) return;
         const sorted = [...floorList].sort((a, b) => a.level - b.level);
         setFloors(sorted);
 
         const first = sorted[0];
         if (!first) throw new Error("No floors found");
         const floorMap = await api.fetchFloorMap(first.id);
+        if (cancelled) return;
         setMap(floorMap);
       } catch (error) {
-        console.error("Failed to load map:", error);
+        if (!cancelled) console.error("Failed to load map:", error);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
     bootstrap();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [building.id]);
 
   // Derived state
   const nodeLookup = useMemo(() => {
@@ -511,6 +521,7 @@ export const EditorProvider = ({ children }: { children: ReactNode }) => {
 
   const value: EditorContextType = {
     // State
+    building,
     map,
     floors,
     activeTool,

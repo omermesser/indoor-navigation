@@ -18,6 +18,9 @@ import type {
   ApiErrorPayload,
 } from "@indoor/map-types";
 type FloorInput = Omit<Floor, "id" | "buildingId">;
+// The owner is taken from the authenticated session server-side, so callers
+// only supply the descriptive fields.
+type BuildingInput = Omit<Building, "id" | "ownerId">;
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3001";
 
@@ -67,6 +70,31 @@ export const api = {
   fetchBuildings: async (): Promise<Building[]> => {
     const res = await axiosInstance.get<BuildingsResponse>("/api/buildings");
     return res.data.buildings;
+  },
+  // Buildings owned by the current user (powers the dashboard).
+  fetchMyBuildings: async (): Promise<Building[]> => {
+    const res =
+      await axiosInstance.get<BuildingsResponse>("/api/buildings/mine");
+    return res.data.buildings;
+  },
+  createBuilding: async (input: BuildingInput): Promise<Building> => {
+    const res = await axiosInstance.post<Building>("/api/buildings", input);
+    return res.data;
+  },
+  updateBuilding: async (
+    buildingId: string,
+    patch: Partial<BuildingInput>,
+  ): Promise<Building> => {
+    const res = await axiosInstance.put<Building>(
+      `/api/buildings/${encodeURIComponent(buildingId)}`,
+      patch,
+    );
+    return res.data;
+  },
+  deleteBuilding: async (buildingId: string): Promise<void> => {
+    await axiosInstance.delete(
+      `/api/buildings/${encodeURIComponent(buildingId)}`,
+    );
   },
   fetchFloors: async (buildingId: string): Promise<Floor[]> => {
     const res = await axiosInstance.get<FloorsResponse>(

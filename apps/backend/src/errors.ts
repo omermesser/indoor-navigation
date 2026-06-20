@@ -3,6 +3,7 @@ export type ApiErrorCode =
   | "NOT_FOUND"
   | "INTERNAL_ERROR"
   | "UNAUTHORIZED"
+  | "FORBIDDEN"
   | "EMAIL_ALREADY_EXISTS"
   | "INVALID_CREDENTIALS";
 
@@ -23,6 +24,10 @@ export function badRequest(message: string): never {
 
 export function notFound(message: string): never {
   throw new ApiError(404, "NOT_FOUND", message);
+}
+
+export function forbidden(message: string): never {
+  throw new ApiError(403, "FORBIDDEN", message);
 }
 
 export function unauthorized(

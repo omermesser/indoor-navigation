@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent } from "react";
+import { useNavigate } from "react-router-dom";
 import { useEditorContext } from "../context/EditorContext";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { useAuth } from "../../auth/AuthContext";
@@ -10,9 +11,10 @@ const fieldLabelClassName =
   "text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-slate-500";
 
 export const EditorTopBar = () => {
-  const { map, floors, loadFloor, createFloor, deleteFloor, syncStatus, isLoading } =
+  const { building, map, floors, loadFloor, createFloor, deleteFloor, syncStatus, isLoading } =
     useEditorContext();
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   const [isAdding, setIsAdding] = useState(false);
   const [name, setName] = useState("");
@@ -63,8 +65,17 @@ export const EditorTopBar = () => {
   return (
     <header className="relative flex items-center justify-between gap-4 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700">
       <div className="flex min-w-0 items-center gap-4">
-        <div className="text-lg font-bold tracking-tight text-blue-700">
-          {isLoading ? "Loading…" : map.name}
+        <ActionButton
+          variant="ghost"
+          size="sm"
+          className="h-8 shrink-0 px-2 text-slate-600"
+          onClick={() => navigate("/")}
+          aria-label="Back to my maps"
+        >
+          ← My maps
+        </ActionButton>
+        <div className="max-w-44 truncate text-lg font-bold tracking-tight text-blue-700" title={building.name}>
+          {building.name}
         </div>
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-slate-300">/</span>

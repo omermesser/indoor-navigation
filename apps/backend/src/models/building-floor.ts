@@ -15,6 +15,8 @@ const BuildingSchema = new mongoose.Schema(
     name: { type: String, required: true },
     code: String,
     address: String,
+    // Owner (User id). Every building is owned; only the owner may edit it.
+    ownerId: { type: String, required: true, index: true },
   },
   { toJSON: transform, toObject: transform },
 );

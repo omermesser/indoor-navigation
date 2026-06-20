@@ -15,6 +15,7 @@ export interface ApiErrorPayload {
       | "NOT_FOUND"
       | "INTERNAL_ERROR"
       | "UNAUTHORIZED"
+      | "FORBIDDEN"
       | "EMAIL_ALREADY_EXISTS"
       | "INVALID_CREDENTIALS";
     message: string;

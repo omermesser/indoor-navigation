@@ -5,6 +5,8 @@ import { NodeModel, PoiModel, PortalModel } from "../models/node.js";
 import { EdgeModel, WallModel, RoomModel } from "../models/map-entities.js";
 import {
   FloorSchema,
+  BuildingSchema,
+  type Building,
   type BuildingsResponse,
   type FloorsResponse,
   type FloorMap,
@@ -92,6 +94,8 @@ async function getAggregatedNodes(floorId: string): Promise<MapNode[]> {
 
 // --- Handlers ---
 
+// Public + unfiltered: mobile navigation lists all buildings (no auth). The
+// owner-scoped dashboard list is getMyBuildings instead.
 export const getBuildings = async (
   _req: Request,
   res: Response<BuildingsResponse>,
@@ -329,5 +333,94 @@ export const deleteFloor = async (
   ]);
 
   await FloorModel.deleteOne({ _id: floorId });
+  res.status(204).end();
+};
+
+// --- Building CRUD (owner-scoped; all routes require auth) ---
+
+const CreateBuildingSchema = BuildingSchema.omit({ id: true, ownerId: true });
+const UpdateBuildingSchema = CreateBuildingSchema.partial();
+
+// metersPerPixel for a brand-new building's starter floor. The user can adjust
+// it per floor later in the editor; it only affects route distances once nodes
+// are added.
+const DEFAULT_FLOOR_METERS_PER_PIXEL = 0.05;
+
+export const createBuilding = async (req: Request, res: Response<Building>) => {
+  const result = CreateBuildingSchema.safeParse(req.body);
+  if (!result.success) {
+    badRequest(`Invalid building data: ${result.error.message}`);
+  }
+
+  const building = new BuildingModel({ ...result.data, ownerId: req.user!.id });
+  await building.save();
+
+  // Give the new map a starter floor so the editor has something to load.
+  await new FloorModel({
+    buildingId: building.id,
+    level: 0,
+    name: "Ground floor",
+    metersPerPixel: DEFAULT_FLOOR_METERS_PER_PIXEL,
+    schemaVersion: "v1",
+  }).save();
+
+  res.status(201).json(building);
+};
+
+export const getMyBuildings = async (
+  req: Request,
+  res: Response<BuildingsResponse>,
+) => {
+  const buildings = await BuildingModel.find({ ownerId: req.user!.id }).sort({
+    name: 1,
+  });
+  res.json({ buildings });
+};
+
+export const updateBuilding = async (
+  req: Request<{ buildingId: string }>,
+  res: Response<Building>,
+) => {
+  const result = UpdateBuildingSchema.safeParse(req.body);
+  if (!result.success) {
+    badRequest(`Invalid building data: ${result.error.message}`);
+  }
+
+  const building = await BuildingModel.findOneAndUpdate(
+    { _id: req.params.buildingId },
+    result.data,
+    { returnDocument: "after" },
+  );
+  if (!building) notFound("Building not found");
+  res.json(building);
+};
+
+export const deleteBuilding = async (
+  req: Request<{ buildingId: string }>,
+  res: Response<void>,
+) => {
+  const { buildingId } = req.params;
+
+  // Cascade-delete every floor of the building and all floor-scoped entities
+  // (mirrors deleteFloor's cleanup, generalized to all the building's floors).
+  const floors = await FloorModel.find({ buildingId }, { _id: 1 });
+  const floorIds = floors.map((f) => f._id.toString());
+
+  if (floorIds.length > 0) {
+    const nodes = await NodeModel.find({ floorId: { $in: floorIds } }, { _id: 1 });
+    const nodeIds = nodes.map((n) => n._id.toString());
+
+    await Promise.all([
+      PoiModel.deleteMany({ nodeId: { $in: nodeIds } }),
+      PortalModel.deleteMany({ nodeId: { $in: nodeIds } }),
+      EdgeModel.deleteMany({ floorIds: { $in: floorIds } }),
+      NodeModel.deleteMany({ floorId: { $in: floorIds } }),
+      WallModel.deleteMany({ floorId: { $in: floorIds } }),
+      RoomModel.deleteMany({ floorId: { $in: floorIds } }),
+      FloorModel.deleteMany({ buildingId }),
+    ]);
+  }
+
+  await BuildingModel.deleteOne({ _id: buildingId });
   res.status(204).end();
 };

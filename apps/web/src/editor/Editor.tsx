@@ -1,3 +1,4 @@
+import type { Building } from "@indoor/map-types";
 import { EditorCanvas } from "./components/EditorCanvas";
 import { EditorInspectorPanel } from "./components/EditorInspectorPanel";
 import { EditorToolsPanel } from "./components/EditorToolsPanel";
@@ -23,9 +24,9 @@ const EditorShell = () => {
   );
 };
 
-export const Editor = () => {
+export const Editor = ({ building }: { building: Building }) => {
   return (
-    <EditorProvider>
+    <EditorProvider building={building}>
       <EditorShell />
     </EditorProvider>
   );

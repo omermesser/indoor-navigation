@@ -1,12 +1,15 @@
 import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
 import { BuildingModel } from "../models/building-floor.js";
 import { FloorModel } from "../models/building-floor.js";
 import { NodeModel, PoiModel, PortalModel } from "../models/node.js";
 import { EdgeModel, WallModel, RoomModel } from "../models/map-entities.js";
+import { UserModel } from "../models/user.js";
 import { distanceBetween } from "../lib/geometry.js";
 import { DEFAULT_TRANSITION_METERS } from "@indoor/map-types";
 import {
   seededBuildings,
+  seededDevUser,
   seededEdges,
   seededFloors,
   seededNodes,
@@ -84,6 +87,22 @@ async function upsertMany(
   );
 }
 
+// The dev user owns the seeded building. User _id is a UUID string (not an
+// ObjectId), so it's upserted directly rather than via upsertMany. The password
+// hash is recomputed each seed so the documented dev credentials always work.
+async function upsertDevUser(): Promise<void> {
+  const passwordHash = await bcrypt.hash(seededDevUser.password, 10);
+  await UserModel.findOneAndUpdate(
+    { _id: seededDevUser.id },
+    {
+      email: seededDevUser.email,
+      fullName: seededDevUser.fullName,
+      passwordHash,
+    },
+    { upsert: true, setDefaultsOnInsert: true },
+  );
+}
+
 async function clearFloorScopedCollections(): Promise<void> {
   const floorIds = seededFloors.map((floor) => floor.id);
   if (floorIds.length === 0) {
@@ -109,6 +128,7 @@ async function clearFloorScopedCollections(): Promise<void> {
 export async function seedTinyMapData(): Promise<void> {
   await ensureIndexes();
 
+  await upsertDevUser();
   await upsertMany(BuildingModel, seededBuildings);
   await upsertMany(FloorModel, seededFloors);
   await clearFloorScopedCollections();

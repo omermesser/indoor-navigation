@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type {
+  Building,
   Floor,
   FloorMap,
   ID,
@@ -19,6 +20,7 @@ export type { EntityType, SyncStatus };
 
 export type EditorContextType = {
   // State
+  building: Building;
   map: FloorMap;
   floors: Floor[];
   activeTool: Tool;
