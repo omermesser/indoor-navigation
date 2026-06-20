@@ -125,14 +125,20 @@ export default function SearchScreen() {
           </Text>
         </Pressable>
         <Pressable
-          style={[styles.tab, activeTab === "favorites" && styles.tabActiveFavorites]}
+          style={[styles.tabFavorites, activeTab === "favorites" && styles.tabActiveFavorites]}
           onPress={() => setActiveTab("favorites")}
         >
-          <Image
-            source={require("@/assets/images/favorites-icon.png")}
-            style={[styles.tabStarIcon, activeTab !== "favorites" && styles.tabStarIconInactive]}
+          <IconSymbol
+            name="star.fill"
+            size={13}
+            color={activeTab === "favorites" ? "#ffffff" : "#FFD000"}
           />
-          <Text style={[styles.tabText, activeTab === "favorites" && styles.tabTextActiveFavorites]}>
+          <Text
+            style={[
+              styles.tabText,
+              activeTab === "favorites" ? styles.tabTextActiveFavorites : styles.tabTextFavorites,
+            ]}
+          >
             Favorites
           </Text>
         </Pressable>
@@ -367,6 +373,15 @@ const styles = StyleSheet.create({
   tabActive: {
     backgroundColor: "#1cb89a",
   },
+  tabFavorites: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: "#FFFBE6",
+  },
   tabActiveFavorites: {
     backgroundColor: "#FFD000",
   },
@@ -378,8 +393,11 @@ const styles = StyleSheet.create({
   tabTextActive: {
     color: "#ffffff",
   },
+  tabTextFavorites: {
+    color: "#FFD000",
+  },
   tabTextActiveFavorites: {
-    color: "#0a3d30",
+    color: "#ffffff",
   },
   filterScroll: {
     marginTop: 12,
@@ -402,14 +420,8 @@ const styles = StyleSheet.create({
     height: 18,
     resizeMode: "contain",
   },
-  tabStarIcon: {
-    width: 13,
-    height: 13,
-    resizeMode: "contain",
-  },
-  tabStarIconInactive: {
-    opacity: 0.65,
-  },
+
+
   filterLabel: {
     fontSize: 13,
     fontWeight: "600",
