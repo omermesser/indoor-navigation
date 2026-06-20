@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Image,
-  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -165,10 +166,12 @@ export default function HomeScreen() {
   const { place, setPlace, start, setStart } = useSelectedPlace();
   const { prefs } = usePreferences();
   const [showRoute, setShowRoute] = useState(true);
-  const [floorPickerVisible, setFloorPickerVisible] = useState(false);
   const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
-  const [baseScale, setBaseScale] = useState(1); // initial fit scale (label/marker sizing)
+  const [baseScale, setBaseScale] = useState(1);
   const [navPanelOpen, setNavPanelOpen] = useState(false);
+  const [floorPickerExpanded, setFloorPickerExpanded] = useState(false);
+  const floorListAnim = useRef(new Animated.Value(0)).current;
+  const floorAutoCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Transform shared values (read/written on the UI thread by gestures).
   const scale = useSharedValue(1);
@@ -573,6 +576,24 @@ export default function HomeScreen() {
 
   const handleRelocateWithQr = () => router.push("/scan");
 
+  const closeFloorPicker = () => {
+    setFloorPickerExpanded(false);
+    Animated.timing(floorListAnim, { toValue: 0, duration: 160, useNativeDriver: false }).start();
+    if (floorAutoCloseTimer.current) {
+      clearTimeout(floorAutoCloseTimer.current);
+      floorAutoCloseTimer.current = null;
+    }
+  };
+
+  const toggleFloorPicker = () => {
+    if (!floorPickerExpanded) {
+      setFloorPickerExpanded(true);
+      Animated.spring(floorListAnim, { toValue: 1, useNativeDriver: false, tension: 300, friction: 22 }).start();
+    } else {
+      closeFloorPicker();
+    }
+  };
+
   const handleNextStep = () => {
     const completed = navSteps[stepIndex];
     setStepIndex((i) => i + 1);
@@ -622,12 +643,13 @@ export default function HomeScreen() {
     >
       <View style={styles.controlsSection}>
         <View style={styles.controlsTopRow}>
-          <Pressable
-            style={styles.floorIndicator}
-            onPress={() => setFloorPickerVisible(true)}
-          >
+          <Pressable style={styles.floorIndicator} onPress={toggleFloorPicker}>
             <Text style={styles.floorIndicatorText}>{floor?.name ?? "—"}</Text>
-            <Text style={styles.floorIndicatorChevron}>▾</Text>
+            <IconSymbol
+              name={floorPickerExpanded ? "chevron.up" : "chevron.down"}
+              size={16}
+              color="#1cb89a"
+            />
           </Pressable>
 
           <StaleDataBadge
@@ -649,6 +671,41 @@ export default function HomeScreen() {
             <HamburgerMenu />
           </View>
         </View>
+
+        {floors.length > 1 ? (
+          <Animated.View
+            style={[
+              styles.floorDropdown,
+              {
+                maxHeight: floorListAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 80] }),
+                opacity: floorListAnim,
+              },
+            ]}
+            pointerEvents={floorPickerExpanded ? "auto" : "none"}
+          >
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.floorDropdownContent}
+            >
+              {[...floors].sort((a, b) => a.level - b.level).map((f) => (
+                <Pressable
+                  key={f.id}
+                  style={[styles.floorDropdownPill, f.id === floor?.id && styles.floorDropdownPillActive]}
+                  onPress={() => {
+                    selectFloor(f);
+                    if (floorAutoCloseTimer.current) clearTimeout(floorAutoCloseTimer.current);
+                    floorAutoCloseTimer.current = setTimeout(closeFloorPicker, 10_000);
+                  }}
+                >
+                  <Text style={[styles.floorDropdownPillText, f.id === floor?.id && styles.floorDropdownPillTextActive]}>
+                    {f.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </Animated.View>
+        ) : null}
 
         {navPanelOpen && currentInstruction === null ? (
           <View style={styles.navBar}>
@@ -771,6 +828,7 @@ export default function HomeScreen() {
             />
           </Pressable>
         </View>
+
         <GestureDetector gesture={mapGesture}>
           <View
             collapsable={false}
@@ -820,44 +878,6 @@ export default function HomeScreen() {
           />
         </View>
       ) : null}
-
-      <Modal
-        visible={floorPickerVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setFloorPickerVisible(false)}
-      >
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setFloorPickerVisible(false)}
-        >
-          <View style={styles.floorPickerSheet}>
-            <Text style={styles.floorPickerTitle}>Select Floor</Text>
-            {floors.map((f) => (
-              <Pressable
-                key={f.id}
-                style={[
-                  styles.floorPickerItem,
-                  f.id === floor?.id && styles.floorPickerItemActive,
-                ]}
-                onPress={() => {
-                  selectFloor(f);
-                  setFloorPickerVisible(false);
-                }}
-              >
-                <Text
-                  style={[
-                    styles.floorPickerItemText,
-                    f.id === floor?.id && styles.floorPickerItemTextActive,
-                  ]}
-                >
-                  {f.name}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </Pressable>
-      </Modal>
 
     </View>
   );
@@ -1068,58 +1088,62 @@ const styles = StyleSheet.create({
   floorIndicator: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    backgroundColor: "#1cb89a",
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 10,
+    gap: 6,
+    backgroundColor: "#ffffff",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: "#1cb89a",
+    shadowColor: "#1cb89a",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 5,
+    elevation: 3,
   },
   floorIndicatorText: {
-    color: "#ffffff",
+    color: "#1cb89a",
     fontWeight: "700",
+    fontSize: 14,
   },
-  floorIndicatorChevron: {
+  floorDropdown: {
+    width: "100%",
+    overflow: "hidden",
+  },
+  floorDropdownContent: {
+    flexDirection: "row",
+    gap: 8,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  floorDropdownPill: {
+    backgroundColor: "#ffffff",
+    borderRadius: 24,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 2,
+    borderColor: "#1cb89a",
+    shadowColor: "#1cb89a",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  floorDropdownPillActive: {
+    backgroundColor: "#1cb89a",
+  },
+  floorDropdownPillText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#1cb89a",
+  },
+  floorDropdownPillTextActive: {
     color: "#ffffff",
-    fontSize: 10,
   },
   navigationCardWrapper: {
     position: "absolute",
     left: 12,
     right: 12,
     zIndex: 10,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  floorPickerSheet: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    padding: 16,
-    minWidth: 220,
-    gap: 4,
-  },
-  floorPickerTitle: {
-    fontWeight: "700",
-    fontSize: 16,
-    color: "#0a3d30",
-    marginBottom: 8,
-  },
-  floorPickerItem: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  floorPickerItemActive: {
-    backgroundColor: "#d0f0e8",
-  },
-  floorPickerItemText: {
-    color: "#0a3d30",
-    fontWeight: "600",
-  },
-  floorPickerItemTextActive: {
-    color: "#1cb89a",
   },
 });

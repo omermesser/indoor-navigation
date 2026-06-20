@@ -36,9 +36,7 @@ export default function SettingsScreen() {
     >
       {/* Header */}
       <View style={styles.header}>
-        <Pressable style={styles.backButton} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={22} color="#0a3d30" />
-        </Pressable>
+        <View style={styles.backButton} />
         <Text style={styles.title}>Settings</Text>
         <HamburgerMenu />
       </View>
