@@ -28,9 +28,6 @@ import type { RouteInstruction } from "@indoor/algorithms";
 import type { FloorMap } from "@indoor/map-types";
 import InstructionBanner from "@/src/components/navigation/instruction-banner";
 
-const ACTIVE_ZOOM_BUTTON_COLOR = "#1cb89a";
-const DISABLED_ZOOM_BUTTON_COLOR = "#74b5a5";
-
 const FIT_PADDING = 18;
 // Comfort band for the initial fit, and the hard zoom limits, in screen px per
 // real-world meter (converted to a scale via metersPerPixel).
@@ -542,10 +539,6 @@ export default function HomeScreen() {
     () => new Map(floors.map((f) => [f.id, f.level])),
     [floors],
   );
-  const isMultiFloor = segments.length > 1;
-  const routeSequenceText = segments
-    .map((s) => floorNameById.get(s.floorId) ?? s.floorId)
-    .join(" → ");
   // While floors are still loading in the background, a cross-floor route may not
   // be computable yet — hold off on "no route" until the load has settled (every
   // floor fetched, fell back to cache, or was given up).
@@ -941,22 +934,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: "#d8f0ea",
   },
-  mapHorizontalScroll: {
-    flex: 1,
-  },
-  mapHorizontalContent: {
-    alignItems: "flex-start",
-  },
-  mapScroll: {
-    flex: 1,
-  },
-  mapScrollContent: {
-    alignItems: "flex-start",
-  },
-  rotatedMapFrame: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
   controlsSection: {
     gap: 8,
     alignItems: "flex-start",
@@ -1084,15 +1061,6 @@ const styles = StyleSheet.create({
     color: "#0a3d30",
     lineHeight: 30,
     textAlign: "center",
-  },
-  zoomResetButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 10,
-  },
-  zoomResetButtonText: {
-    color: "#ffffff",
-    fontWeight: "700",
   },
   compassOverlay: {
     position: "absolute",
