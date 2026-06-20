@@ -168,15 +168,12 @@ export const searchPlaces = async (
     return;
   }
 
-  const roomFilter = q
-    ? { name: new RegExp(`\\b${escapeRegex(q)}`, "i") }
-    : { tags: tag };
+  const substringRegex = q ? new RegExp(escapeRegex(q), "i") : null;
 
-  const wordPrefixRegex = q ? new RegExp(`\\b${escapeRegex(q)}`, "i") : null;
-  const keywordPrefixRegex = q ? new RegExp(`^${escapeRegex(q)}`, "i") : null;
+  const roomFilter = q ? { name: substringRegex } : { tags: tag };
 
   const poiMatchStage = q
-    ? { $or: [{ label: wordPrefixRegex }, { keywords: keywordPrefixRegex }] }
+    ? { $or: [{ label: substringRegex }, { keywords: substringRegex }] }
     : { tags: tag };
 
   const [matchingRooms, matchingPois] = await Promise.all([
