@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
+  type ImageSourcePropType,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -26,7 +27,7 @@ type Tab = "all" | "favorites";
 const FILTERS: {
   tag: string;
   label: string;
-  image: ReturnType<typeof require>;
+  image: ImageSourcePropType;
   color: string;
   bg: string;
   tintColor?: string;
