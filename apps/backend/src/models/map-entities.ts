@@ -64,6 +64,7 @@ const RoomSchema = new mongoose.Schema(
         y: { type: Number, required: true },
       },
     ],
+    tags: { type: [String], default: [] },
   },
   { toJSON: transform, toObject: transform },
 );

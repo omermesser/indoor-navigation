@@ -84,6 +84,10 @@ export async function fetchSearch(query: string): Promise<SearchResponse> {
   return request<SearchResponse>(`/api/search?q=${encodeURIComponent(query)}`);
 }
 
+export async function fetchByTag(tag: string): Promise<SearchResponse> {
+  return request<SearchResponse>(`/api/search?tag=${encodeURIComponent(tag)}`);
+}
+
 export async function registerUser(req: RegisterRequest): Promise<AuthResponse> {
   return post<AuthResponse>("/api/auth/register", req);
 }

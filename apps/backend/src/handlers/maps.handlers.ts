@@ -157,22 +157,29 @@ export const getFloorMap = async (
 };
 
 export const searchPlaces = async (
-  req: Request<{}, {}, {}, { q?: string }>,
+  req: Request<{}, {}, {}, { q?: string; tag?: string }>,
   res: Response<SearchResponse>,
 ) => {
   const q = ((req.query as { q?: string }).q ?? "").trim();
-  if (!q) {
+  const tag = ((req.query as { tag?: string }).tag ?? "").trim();
+
+  if (!q && !tag) {
     res.json({ results: [] });
     return;
   }
 
-  const wordPrefixRegex = new RegExp(`\\b${escapeRegex(q)}`, "i");
-  const keywordPrefixRegex = new RegExp(`^${escapeRegex(q)}`, "i");
+  const substringRegex = q ? new RegExp(escapeRegex(q), "i") : null;
+
+  const roomFilter = q ? { name: substringRegex } : { tags: tag };
+
+  const poiMatchStage = q
+    ? { $or: [{ label: substringRegex }, { keywords: substringRegex }] }
+    : { tags: tag };
 
   const [matchingRooms, matchingPois] = await Promise.all([
-    RoomModel.find({ name: wordPrefixRegex }),
-    PoiModel.aggregate<{ id: string; label: string; floorId: string; nodeIdStr?: string }>([
-      { $match: { $or: [{ label: wordPrefixRegex }, { keywords: keywordPrefixRegex }] } },
+    RoomModel.find(roomFilter),
+    PoiModel.aggregate<{ id: string; label: string; floorId: string; nodeIdStr?: string; tags?: string[] }>([
+      { $match: poiMatchStage },
       {
         $lookup: {
           from: "nodes",
@@ -203,7 +210,15 @@ export const searchPlaces = async (
     return;
   }
 
-  const floors = await FloorModel.find({ _id: { $in: uniqueFloorIds } });
+  const validFloorIds = uniqueFloorIds.filter((id) =>
+    /^[a-f\d]{24}$/i.test(id),
+  );
+  if (validFloorIds.length === 0) {
+    res.json({ results: [] });
+    return;
+  }
+
+  const floors = await FloorModel.find({ _id: { $in: validFloorIds } });
   const floorById = new Map(floors.map((f) => [f.id, f]));
 
   const uniqueBuildingIds = [...new Set(floors.map((f) => f.buildingId))];
@@ -221,7 +236,7 @@ export const searchPlaces = async (
     const dedupKey = `${room.name.toLowerCase()}:${room.floorId}`;
     if (seen.has(dedupKey)) continue;
     seen.add(dedupKey);
-    results.push({ id: room.id, kind: "room", name: room.name, buildingName: building.name, floorName: floor.name, floorId: room.floorId });
+    results.push({ id: room.id, kind: "room", name: room.name, buildingName: building.name, floorName: floor.name, floorId: room.floorId, tags: room.tags ?? [] });
   }
 
   for (const poi of matchingPois) {
@@ -233,7 +248,7 @@ export const searchPlaces = async (
     const dedupKey = `${poi.label.toLowerCase()}:${poi.floorId}`;
     if (seen.has(dedupKey)) continue;
     seen.add(dedupKey);
-    results.push({ id: poi.id, kind: "poi", name: poi.label, buildingName: building.name, floorName: floor.name, floorId: poi.floorId, nodeId: poi.nodeIdStr });
+    results.push({ id: poi.id, kind: "poi", name: poi.label, buildingName: building.name, floorName: floor.name, floorId: poi.floorId, nodeId: poi.nodeIdStr, tags: poi.tags ?? [] });
   }
 
   res.json({ results });

@@ -333,6 +333,7 @@ export const seededPois: any[] = [
     label: "Emergency Entry",
     category: "emergency",
     keywords: ["emergency", "entry", "urgent"],
+    tags: ["departments"],
   },
   {
     id: "661f00000000000000000202",
@@ -341,6 +342,7 @@ export const seededPois: any[] = [
     label: "Reception",
     category: "service",
     keywords: ["help", "front desk"],
+    tags: ["information", "rooms"],
   },
   // Floor 2
   {
@@ -350,6 +352,7 @@ export const seededPois: any[] = [
     label: "Radiology",
     category: "diagnostics",
     keywords: ["x-ray", "scan", "imaging"],
+    tags: ["labs", "departments"],
   },
   {
     id: "661f00000000000000000212",
@@ -358,6 +361,7 @@ export const seededPois: any[] = [
     label: "Laboratory",
     category: "diagnostics",
     keywords: ["lab", "blood test", "samples"],
+    tags: ["labs"],
   },
   {
     id: "661f00000000000000000213",
@@ -366,6 +370,7 @@ export const seededPois: any[] = [
     label: "ICU",
     category: "critical",
     keywords: ["intensive care", "critical"],
+    tags: ["departments"],
   },
   // Floor 3
   {
@@ -375,6 +380,7 @@ export const seededPois: any[] = [
     label: "Operating Theater",
     category: "surgery",
     keywords: ["surgery", "operation", "OR"],
+    tags: ["departments"],
   },
   {
     id: "661f00000000000000000222",
@@ -383,6 +389,7 @@ export const seededPois: any[] = [
     label: "Pharmacy",
     category: "service",
     keywords: ["medicine", "drugs", "prescription"],
+    tags: ["departments", "information"],
   },
   // Tea places (Floor 1 x2, Floor 3 x1)
   {
@@ -392,6 +399,7 @@ export const seededPois: any[] = [
     label: "Tea and Coffee Corner",
     category: "food",
     keywords: ["tea", "coffee", "drinks"],
+    tags: ["food"],
   },
   {
     id: "661f00000000000000000241",
@@ -400,6 +408,7 @@ export const seededPois: any[] = [
     label: "Cafeteria",
     category: "food",
     keywords: ["tea", "coffee", "food", "lunch"],
+    tags: ["food"],
   },
   {
     id: "661f00000000000000000242",
@@ -408,6 +417,7 @@ export const seededPois: any[] = [
     label: "Tea Garden",
     category: "relaxation",
     keywords: ["tea", "garden", "rest"],
+    tags: ["food"],
   },
 ];
 
@@ -431,6 +441,7 @@ export const seededRooms: any[] = [
     name: "Emergency Ward",
     sizeM2: 24,
     entryNodeIds: ["661f00000000000000000007"],
+    tags: ["departments", "rooms"],
     outline: [
       { x: 70, y: 740 },
       { x: 70, y: 620 },
@@ -444,6 +455,7 @@ export const seededRooms: any[] = [
     name: "Triage",
     sizeM2: 24,
     entryNodeIds: ["661f00000000000000000008"],
+    tags: ["departments", "rooms"],
     outline: [
       { x: 70, y: 620 },
       { x: 70, y: 500 },
@@ -457,6 +469,7 @@ export const seededRooms: any[] = [
     name: "Reception",
     sizeM2: 24,
     entryNodeIds: ["661f00000000000000000009"],
+    tags: ["information", "rooms"],
     outline: [
       { x: 70, y: 500 },
       { x: 70, y: 380 },
@@ -470,6 +483,7 @@ export const seededRooms: any[] = [
     name: "Admissions",
     sizeM2: 24,
     entryNodeIds: ["661f00000000000000000010"],
+    tags: ["departments", "rooms"],
     outline: [
       { x: 70, y: 380 },
       { x: 70, y: 260 },
@@ -483,6 +497,7 @@ export const seededRooms: any[] = [
     name: "Waiting Area",
     sizeM2: 24,
     entryNodeIds: ["661f00000000000000000011"],
+    tags: ["rooms"],
     outline: [
       { x: 70, y: 260 },
       { x: 70, y: 140 },
@@ -498,6 +513,7 @@ export const seededRooms: any[] = [
     name: "Radiology",
     sizeM2: 42,
     entryNodeIds: ["661f00000000000000000021"],
+    tags: ["labs", "departments"],
     outline: [
       { x: 60, y: 740 },
       { x: 60, y: 530 },
@@ -511,6 +527,7 @@ export const seededRooms: any[] = [
     name: "Laboratory",
     sizeM2: 42,
     entryNodeIds: ["661f00000000000000000022"],
+    tags: ["labs"],
     outline: [
       { x: 60, y: 530 },
       { x: 60, y: 320 },
@@ -524,6 +541,7 @@ export const seededRooms: any[] = [
     name: "ICU",
     sizeM2: 42,
     entryNodeIds: ["661f00000000000000000023"],
+    tags: ["departments"],
     outline: [
       { x: 60, y: 320 },
       { x: 60, y: 80 },
@@ -539,6 +557,7 @@ export const seededRooms: any[] = [
     name: "Tea and Coffee Corner",
     sizeM2: 18,
     entryNodeIds: ["661f00000000000000000040"],
+    tags: ["food"],
     outline: [
       { x: 280, y: 740 },
       { x: 280, y: 600 },
@@ -552,6 +571,7 @@ export const seededRooms: any[] = [
     name: "Cafeteria",
     sizeM2: 30,
     entryNodeIds: ["661f00000000000000000041"],
+    tags: ["food"],
     outline: [
       { x: 280, y: 600 },
       { x: 280, y: 320 },
@@ -567,6 +587,7 @@ export const seededRooms: any[] = [
     name: "Operating Theater",
     sizeM2: 56,
     entryNodeIds: ["661f00000000000000000031"],
+    tags: ["departments"],
     outline: [
       { x: 50, y: 740 },
       { x: 50, y: 460 },
@@ -580,6 +601,7 @@ export const seededRooms: any[] = [
     name: "Pharmacy",
     sizeM2: 56,
     entryNodeIds: ["661f00000000000000000032"],
+    tags: ["departments", "information"],
     outline: [
       { x: 50, y: 460 },
       { x: 50, y: 80 },
@@ -594,6 +616,7 @@ export const seededRooms: any[] = [
     name: "Tea Garden",
     sizeM2: 20,
     entryNodeIds: ["661f00000000000000000042"],
+    tags: ["food"],
     outline: [
       { x: 170, y: 460 },
       { x: 170, y: 240 },
