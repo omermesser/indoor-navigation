@@ -129,7 +129,7 @@ export default function SignUpScreen() {
     setLoading(true);
     try {
       await signUp(fullName.trim(), email.trim(), password);
-      router.replace("/(tabs)");
+      router.replace("/maps");
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (code === "EMAIL_ALREADY_EXISTS") {

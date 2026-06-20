@@ -20,5 +20,5 @@ export default function Index() {
     );
   }
 
-  return <Redirect href={status === "authenticated" ? "/(tabs)" : "/login"} />;
+  return <Redirect href={status === "authenticated" ? "/maps" : "/login"} />;
 }

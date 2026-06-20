@@ -10,6 +10,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { buildQrUrl } from "@indoor/map-types";
 
 import { useSelectedPlace } from "@/src/context/selected-place-context";
+import { useSelectedBuilding } from "@/src/context/selected-building-context";
 import { resolveScannedValue } from "@/src/qr/resolve-qr";
 
 /**
@@ -26,6 +27,7 @@ export default function QrDeepLinkScreen() {
     nodeId: string;
   }>();
   const { setStart } = useSelectedPlace();
+  const { setSelectedBuildingId } = useSelectedBuilding();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -43,8 +45,9 @@ export default function QrDeepLinkScreen() {
       if (!isActive) return;
 
       if (result.ok) {
+        setSelectedBuildingId(result.place.buildingId);
         setStart(result.place);
-        router.replace("/");
+        router.replace("/(tabs)");
       } else {
         setError(
           result.reason === "offline"

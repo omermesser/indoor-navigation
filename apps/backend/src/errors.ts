@@ -5,6 +5,8 @@ export type ApiErrorCode =
   | "UNAUTHORIZED"
   | "FORBIDDEN"
   | "EMAIL_ALREADY_EXISTS"
+  | "CODE_ALREADY_EXISTS"
+  | "NAME_ALREADY_EXISTS"
   | "INVALID_CREDENTIALS";
 
 export class ApiError extends Error {
@@ -38,7 +40,7 @@ export function unauthorized(
 }
 
 export function conflict(
-  code: "EMAIL_ALREADY_EXISTS",
+  code: "EMAIL_ALREADY_EXISTS" | "CODE_ALREADY_EXISTS" | "NAME_ALREADY_EXISTS",
   message: string,
 ): never {
   throw new ApiError(409, code, message);

@@ -21,6 +21,7 @@ import { useTagResults } from "@/src/hooks/use-tag-results";
 import { useRecentSearches } from "@/src/hooks/use-recent-searches";
 import { useFavorites } from "@/src/hooks/use-favorites";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
+import { useSelectedBuilding } from "@/src/context/selected-building-context";
 
 type Tab = "all" | "favorites";
 
@@ -51,8 +52,14 @@ export default function SearchScreen() {
 
   const isIdle = query.trim().length < 2;
 
-  const { results, status } = useSearch(query);
-  const { tagResults, tagStatus } = useTagResults(isIdle ? activeFilter : null);
+  const { selectedBuildingId } = useSelectedBuilding();
+  const buildingScope = selectedBuildingId ?? undefined;
+
+  const { results, status } = useSearch(query, buildingScope);
+  const { tagResults, tagStatus } = useTagResults(
+    isIdle ? activeFilter : null,
+    buildingScope,
+  );
   const { recents, addRecent } = useRecentSearches();
   const { favorites, isFavorite, toggleFavorite } = useFavorites();
 
@@ -69,9 +76,11 @@ export default function SearchScreen() {
   }
 
   function placeFrom(result: SearchResult) {
+    // Search is scoped to the open map, so results belong to the current building.
     return {
       id: result.id,
       kind: result.kind,
+      buildingId: selectedBuildingId ?? "",
       floorId: result.floorId,
       nodeId: result.nodeId,
       name: result.name,

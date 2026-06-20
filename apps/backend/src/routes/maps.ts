@@ -7,14 +7,16 @@ const router = Router();
 
 // --- Reads: public (mobile navigation depends on these) ---
 router.get("/buildings", handlers.getBuildings);
+// Literal/auth'd `/buildings/*` routes are registered before the `:buildingId`
+// lookup so they aren't captured as a building id.
+router.get("/buildings/mine", requireAuth, handlers.getMyBuildings);
+router.get("/buildings/by-code/:code", handlers.getBuildingByCode);
+router.get("/buildings/:buildingId", handlers.getBuildingById);
 router.get("/buildings/:buildingId/floors", handlers.getFloorsByBuilding);
 router.get("/floors/:floorId/map", handlers.getFloorMap);
 router.get("/search", handlers.searchPlaces);
 
 // --- Building CRUD: auth required; mutations restricted to the owner ---
-// `/buildings/mine` must precede any `/buildings/:buildingId` route below so the
-// literal segment isn't captured as a buildingId param.
-router.get("/buildings/mine", requireAuth, handlers.getMyBuildings);
 router.post("/buildings", requireAuth, handlers.createBuilding);
 router.put("/buildings/:buildingId", requireAuth, ownerOfBuilding, handlers.updateBuilding);
 router.delete("/buildings/:buildingId", requireAuth, ownerOfBuilding, handlers.deleteBuilding);

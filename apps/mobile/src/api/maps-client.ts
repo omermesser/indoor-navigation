@@ -1,6 +1,7 @@
 import type {
   ApiErrorPayload,
   AuthResponse,
+  Building,
   BuildingsResponse,
   FloorMap,
   FloorsResponse,
@@ -113,16 +114,43 @@ export async function fetchFloors(buildingId: string): Promise<FloorsResponse> {
   );
 }
 
+/** Load a single building by id (e.g. when opening from a QR or recents). */
+export async function fetchBuilding(buildingId: string): Promise<Building> {
+  return request<Building>(`/api/buildings/${encodeURIComponent(buildingId)}`);
+}
+
+/** Resolve a building from its human-entered code ("enter code" flow). */
+export async function fetchBuildingByCode(code: string): Promise<Building> {
+  return request<Building>(
+    `/api/buildings/by-code/${encodeURIComponent(code)}`,
+  );
+}
+
 export async function fetchFloorMap(floorId: string): Promise<FloorMap> {
   return request<FloorMap>(`/api/floors/${encodeURIComponent(floorId)}/map`);
 }
 
-export async function fetchSearch(query: string): Promise<SearchResponse> {
-  return request<SearchResponse>(`/api/search?q=${encodeURIComponent(query)}`);
+// buildingId scopes results to a single map (the one the user has open).
+function buildingScopeParam(buildingId?: string): string {
+  return buildingId ? `&buildingId=${encodeURIComponent(buildingId)}` : "";
 }
 
-export async function fetchByTag(tag: string): Promise<SearchResponse> {
-  return request<SearchResponse>(`/api/search?tag=${encodeURIComponent(tag)}`);
+export async function fetchSearch(
+  query: string,
+  buildingId?: string,
+): Promise<SearchResponse> {
+  return request<SearchResponse>(
+    `/api/search?q=${encodeURIComponent(query)}${buildingScopeParam(buildingId)}`,
+  );
+}
+
+export async function fetchByTag(
+  tag: string,
+  buildingId?: string,
+): Promise<SearchResponse> {
+  return request<SearchResponse>(
+    `/api/search?tag=${encodeURIComponent(tag)}${buildingScopeParam(buildingId)}`,
+  );
 }
 
 export async function registerUser(req: RegisterRequest): Promise<AuthResponse> {

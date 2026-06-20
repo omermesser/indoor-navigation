@@ -58,7 +58,7 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       await signIn(email.trim(), password);
-      router.replace("/(tabs)");
+      router.replace("/maps");
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (code === "INVALID_CREDENTIALS") {

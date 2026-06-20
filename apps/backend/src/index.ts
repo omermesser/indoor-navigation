@@ -53,6 +53,15 @@ app.use(
       return;
     }
 
+    // A malformed id (not a valid ObjectId) reaches Mongoose as a CastError;
+    // treat it as "not found" rather than a server error.
+    if ((error as { name?: string })?.name === "CastError") {
+      res.status(404).json({
+        error: { code: "NOT_FOUND", message: "Resource not found" },
+      });
+      return;
+    }
+
     console.error(error);
     res.status(500).json({
       error: {

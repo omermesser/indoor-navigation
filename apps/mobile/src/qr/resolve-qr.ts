@@ -22,7 +22,7 @@ export async function resolveScannedValue(raw: string): Promise<ResolveResult> {
     return { ok: false, reason: "invalid" };
   }
 
-  const { floorId, nodeId } = parts;
+  const { buildingId, floorId, nodeId } = parts;
 
   let floorMap = await loadCachedFloor(floorId);
   if (!floorMap) {
@@ -50,6 +50,7 @@ export async function resolveScannedValue(raw: string): Promise<ResolveResult> {
     place: {
       id: nodeId,
       kind: "qr",
+      buildingId,
       floorId,
       nodeId,
       name,

@@ -17,6 +17,8 @@ export interface ApiErrorPayload {
       | "UNAUTHORIZED"
       | "FORBIDDEN"
       | "EMAIL_ALREADY_EXISTS"
+      | "CODE_ALREADY_EXISTS"
+      | "NAME_ALREADY_EXISTS"
       | "INVALID_CREDENTIALS";
     message: string;
   };

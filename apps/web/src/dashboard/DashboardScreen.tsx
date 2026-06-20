@@ -1,15 +1,19 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Building } from "@indoor/map-types";
-import { api } from "../api/client";
+import { api, getApiErrorCode } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { ActionButton } from "../components/ui/ActionButton";
 
-const fieldClassName =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15";
+const fieldBase =
+  "w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:ring-2";
+const fieldNormal = `${fieldBase} border-slate-200 focus:border-blue-500 focus:ring-blue-500/15`;
+const fieldError = `${fieldBase} border-rose-400 focus:border-rose-500 focus:ring-rose-500/15`;
 
 const fieldLabelClassName =
   "text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-slate-500";
+
+const normalizeName = (value: string) => value.trim().toLowerCase();
 
 export const DashboardScreen = () => {
   const navigate = useNavigate();
@@ -27,6 +31,10 @@ export const DashboardScreen = () => {
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [address, setAddress] = useState("");
+  // Server-reported field errors (cleared as the user edits).
+  const [nameError, setNameError] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [formError, setFormError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -45,28 +53,52 @@ export const DashboardScreen = () => {
     };
   }, []);
 
+  const trimmedName = name.trim();
+  // Live, client-side guard: the user already owns a map with this name. The
+  // server enforces this too (NAME_ALREADY_EXISTS), but catching it here gives
+  // instant feedback and disables submit before a round-trip.
+  const duplicateName = useMemo(
+    () =>
+      trimmedName.length > 0 &&
+      buildings.some((b) => normalizeName(b.name) === normalizeName(trimmedName)),
+    [buildings, trimmedName],
+  );
+  const nameMessage =
+    nameError || (duplicateName ? "You already have a map with this name." : "");
+
   const resetCreateForm = () => {
     setName("");
     setCode("");
     setAddress("");
+    setNameError("");
+    setCodeError("");
+    setFormError("");
     setIsCreating(false);
   };
 
   const submitCreate = async (event: FormEvent) => {
     event.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed || creating) return;
+    if (!trimmedName || creating || duplicateName) return;
     setCreating(true);
+    setNameError("");
+    setCodeError("");
+    setFormError("");
     try {
       const building = await api.createBuilding({
-        name: trimmed,
+        name: trimmedName,
         code: code.trim() || undefined,
         address: address.trim() || undefined,
       });
       navigate(`/editor/${building.id}`);
     } catch (error) {
-      console.error("Failed to create map:", error);
-      window.alert("Could not create the map. Please try again.");
+      const errorCode = getApiErrorCode(error);
+      if (errorCode === "NAME_ALREADY_EXISTS") {
+        setNameError("You already have a map with this name.");
+      } else if (errorCode === "CODE_ALREADY_EXISTS") {
+        setCodeError("This code is already used by another map.");
+      } else {
+        setFormError("Could not create the map. Please try again.");
+      }
       setCreating(false);
     }
   };
@@ -74,6 +106,14 @@ export const DashboardScreen = () => {
   const renameBuilding = async (building: Building) => {
     const next = window.prompt("Rename map", building.name)?.trim();
     if (!next || next === building.name) return;
+    // Block a clash with another of the user's maps before hitting the server.
+    const clashes = buildings.some(
+      (b) => b.id !== building.id && normalizeName(b.name) === normalizeName(next),
+    );
+    if (clashes) {
+      window.alert("You already have a map with this name.");
+      return;
+    }
     setBusyId(building.id);
     try {
       const updated = await api.updateBuilding(building.id, { name: next });
@@ -81,8 +121,11 @@ export const DashboardScreen = () => {
         prev.map((b) => (b.id === updated.id ? updated : b)),
       );
     } catch (error) {
-      console.error("Failed to rename map:", error);
-      window.alert("Could not rename the map. Please try again.");
+      window.alert(
+        getApiErrorCode(error) === "NAME_ALREADY_EXISTS"
+          ? "You already have a map with this name."
+          : "Could not rename the map. Please try again.",
+      );
     } finally {
       setBusyId(null);
     }
@@ -156,36 +199,63 @@ export const DashboardScreen = () => {
             <p className="mb-3 text-sm font-semibold text-slate-900">
               New map
             </p>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid items-start gap-3 sm:grid-cols-3">
               <label className="grid gap-1 sm:col-span-1">
                 <span className={fieldLabelClassName}>Name *</span>
                 <input
                   autoFocus
-                  className={fieldClassName}
+                  className={nameMessage ? fieldError : fieldNormal}
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setNameError("");
+                    setFormError("");
+                  }}
                   placeholder="e.g. Science Library"
+                  aria-invalid={!!nameMessage}
                 />
+                {nameMessage ? (
+                  <span className="text-xs text-rose-600">{nameMessage}</span>
+                ) : null}
               </label>
               <label className="grid gap-1 sm:col-span-1">
                 <span className={fieldLabelClassName}>Code</span>
                 <input
-                  className={fieldClassName}
+                  className={codeError ? fieldError : fieldNormal}
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  onChange={(e) => {
+                    setCode(e.target.value);
+                    setCodeError("");
+                    setFormError("");
+                  }}
                   placeholder="optional"
+                  aria-invalid={!!codeError}
                 />
+                {codeError ? (
+                  <span className="text-xs text-rose-600">{codeError}</span>
+                ) : (
+                  <span className="text-[0.68rem] text-slate-400">
+                    Shareable code people enter on mobile to open this map.
+                  </span>
+                )}
               </label>
               <label className="grid gap-1 sm:col-span-1">
                 <span className={fieldLabelClassName}>Address</span>
                 <input
-                  className={fieldClassName}
+                  className={fieldNormal}
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="optional"
                 />
               </label>
             </div>
+
+            {formError ? (
+              <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                {formError}
+              </p>
+            ) : null}
+
             <div className="mt-4 flex justify-end gap-2">
               <ActionButton
                 variant="ghost"
@@ -199,7 +269,7 @@ export const DashboardScreen = () => {
                 type="submit"
                 variant="primary"
                 size="sm"
-                disabled={!name.trim() || creating}
+                disabled={!trimmedName || creating || duplicateName}
               >
                 {creating ? "Creating…" : "Create map"}
               </ActionButton>

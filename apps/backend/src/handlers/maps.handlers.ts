@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { badRequest, notFound } from "../errors.js";
+import { badRequest, conflict, notFound } from "../errors.js";
 import { BuildingModel, FloorModel } from "../models/building-floor.js";
 import { NodeModel, PoiModel, PortalModel } from "../models/node.js";
 import { EdgeModel, WallModel, RoomModel } from "../models/map-entities.js";
@@ -161,15 +161,28 @@ export const getFloorMap = async (
 };
 
 export const searchPlaces = async (
-  req: Request<{}, {}, {}, { q?: string; tag?: string }>,
+  req: Request<{}, {}, {}, { q?: string; tag?: string; buildingId?: string }>,
   res: Response<SearchResponse>,
 ) => {
   const q = ((req.query as { q?: string }).q ?? "").trim();
   const tag = ((req.query as { tag?: string }).tag ?? "").trim();
+  const buildingId = ((req.query as { buildingId?: string }).buildingId ?? "").trim();
 
   if (!q && !tag) {
     res.json({ results: [] });
     return;
+  }
+
+  // Optional building scope: restrict matches to that building's floors. Mobile
+  // passes this so search only covers the map the user has open.
+  let floorScope: Set<string> | null = null;
+  if (buildingId) {
+    const scopeFloors = await FloorModel.find({ buildingId }, { _id: 1 });
+    floorScope = new Set(scopeFloors.map((f) => f._id.toString()));
+    if (floorScope.size === 0) {
+      res.json({ results: [] });
+      return;
+    }
   }
 
   const substringRegex = q ? new RegExp(escapeRegex(q), "i") : null;
@@ -180,7 +193,7 @@ export const searchPlaces = async (
     ? { $or: [{ label: substringRegex }, { keywords: substringRegex }] }
     : { tags: tag };
 
-  const [matchingRooms, matchingPois] = await Promise.all([
+  const [allRooms, allPois] = await Promise.all([
     RoomModel.find(roomFilter),
     PoiModel.aggregate<{ id: string; label: string; floorId: string; nodeIdStr?: string; tags?: string[] }>([
       { $match: poiMatchStage },
@@ -202,6 +215,13 @@ export const searchPlaces = async (
       { $project: { _id: 0, node: 0, nodeId: 0, __v: 0 } },
     ]),
   ]);
+
+  const matchingRooms = floorScope
+    ? allRooms.filter((r) => floorScope!.has(r.floorId))
+    : allRooms;
+  const matchingPois = floorScope
+    ? allPois.filter((p) => p.floorId && floorScope!.has(p.floorId))
+    : allPois;
 
   const allFloorIds = [
     ...matchingRooms.map((r) => r.floorId),
@@ -346,13 +366,59 @@ const UpdateBuildingSchema = CreateBuildingSchema.partial();
 // are added.
 const DEFAULT_FLOOR_METERS_PER_PIXEL = 0.05;
 
+// Codes are matched/stored canonically (trimmed + uppercase) so "ch" and "CH"
+// resolve to the same map and uniqueness holds regardless of casing.
+function normalizeCode(code: string | undefined): string | undefined {
+  const trimmed = code?.trim().toUpperCase();
+  return trimmed ? trimmed : undefined;
+}
+
+async function assertCodeAvailable(
+  code: string,
+  exceptId?: string,
+): Promise<void> {
+  const filter: Record<string, unknown> = { code };
+  if (exceptId) filter._id = { $ne: exceptId };
+  if (await BuildingModel.findOne(filter)) {
+    conflict("CODE_ALREADY_EXISTS", `Map code "${code}" is already in use.`);
+  }
+}
+
+// A user can't have two maps with the same name (case-insensitive). Names are
+// only unique per owner — different users may reuse a name.
+async function assertNameAvailable(
+  ownerId: string,
+  name: string,
+  exceptId?: string,
+): Promise<void> {
+  const filter: Record<string, unknown> = {
+    ownerId,
+    name: new RegExp(`^${escapeRegex(name)}$`, "i"),
+  };
+  if (exceptId) filter._id = { $ne: exceptId };
+  if (await BuildingModel.findOne(filter)) {
+    conflict("NAME_ALREADY_EXISTS", `You already have a map named "${name}".`);
+  }
+}
+
 export const createBuilding = async (req: Request, res: Response<Building>) => {
   const result = CreateBuildingSchema.safeParse(req.body);
   if (!result.success) {
     badRequest(`Invalid building data: ${result.error.message}`);
   }
 
-  const building = new BuildingModel({ ...result.data, ownerId: req.user!.id });
+  const name = result.data.name.trim();
+  await assertNameAvailable(req.user!.id, name);
+
+  const code = normalizeCode(result.data.code);
+  if (code) await assertCodeAvailable(code);
+
+  const building = new BuildingModel({
+    ...result.data,
+    name,
+    code,
+    ownerId: req.user!.id,
+  });
   await building.save();
 
   // Give the new map a starter floor so the editor has something to load.
@@ -386,13 +452,52 @@ export const updateBuilding = async (
     badRequest(`Invalid building data: ${result.error.message}`);
   }
 
+  const patch = { ...result.data };
+  if (typeof patch.name === "string") {
+    const name = patch.name.trim();
+    await assertNameAvailable(req.user!.id, name, req.params.buildingId);
+    patch.name = name;
+  }
+  if ("code" in patch) {
+    const code = normalizeCode(patch.code);
+    if (code) {
+      await assertCodeAvailable(code, req.params.buildingId);
+      patch.code = code;
+    } else {
+      // Empty/blank code on update → leave the existing code unchanged.
+      delete patch.code;
+    }
+  }
+
   const building = await BuildingModel.findOneAndUpdate(
     { _id: req.params.buildingId },
-    result.data,
+    patch,
     { returnDocument: "after" },
   );
   if (!building) notFound("Building not found");
   res.json(building);
+};
+
+// --- Public building lookups (used by mobile to open a map by id or code) ---
+
+export const getBuildingById = async (
+  req: Request<{ buildingId: string }>,
+  res: Response<Building>,
+) => {
+  const building = await BuildingModel.findById(req.params.buildingId);
+  if (!building) notFound(`Building not found: ${req.params.buildingId}`);
+  res.json(building!);
+};
+
+export const getBuildingByCode = async (
+  req: Request<{ code: string }>,
+  res: Response<Building>,
+) => {
+  const code = normalizeCode(req.params.code);
+  if (!code) notFound("Building not found");
+  const building = await BuildingModel.findOne({ code });
+  if (!building) notFound(`No map found for code: ${code}`);
+  res.json(building!);
 };
 
 export const deleteBuilding = async (
