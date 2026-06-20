@@ -26,7 +26,7 @@ export default function MapsHomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, signOut } = useAuth();
-  const { selectedBuildingId, setSelectedBuildingId } = useSelectedBuilding();
+  const { setSelectedBuildingId } = useSelectedBuilding();
   const { recents, loaded: recentsLoaded, refresh } = useRecentBuildings();
 
   const [code, setCode] = useState("");
@@ -41,16 +41,13 @@ export default function MapsHomeScreen() {
   useFocusEffect(
     useCallback(() => {
       refresh();
-      // Surface the last-opened building (building:last) from cache so it's
-      // reachable offline even if recents was cleared/evicted.
+      // The cached map (the one offline-openable building) drives "continue
+      // where you left off" — read it straight from the cache, independent of
+      // the current selection, so tapping a non-cached recent can't blank it.
       let cancelled = false;
       void (async () => {
         try {
-          if (!selectedBuildingId) {
-            if (!cancelled) setResume(null);
-            return;
-          }
-          const cached = await loadCachedBuilding(selectedBuildingId);
+          const cached = await loadCachedBuilding();
           if (cancelled) return;
           setResume(
             cached
@@ -64,7 +61,7 @@ export default function MapsHomeScreen() {
       return () => {
         cancelled = true;
       };
-    }, [refresh, selectedBuildingId]),
+    }, [refresh]),
   );
 
   const openBuilding = (id: string) => {

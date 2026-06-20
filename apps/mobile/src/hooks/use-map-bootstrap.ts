@@ -135,12 +135,24 @@ export async function loadCachedFloor(
   }
 }
 
-/** The cached Building record (name/code/etc.) for a building id, or null. */
-export async function loadCachedBuilding(
-  buildingId: string,
-): Promise<Building | null> {
-  const meta = await loadCachedMeta(buildingId);
-  return meta?.building ?? null;
+/**
+ * The single cached building under the single-map cache — whichever building's
+ * `*:meta` is currently on disk, independent of the current selection. This is
+ * what "continue where you left off" reflects, so tapping a non-cached recent
+ * (which repoints `building:last`) can't blank it out.
+ */
+export async function loadCachedBuilding(): Promise<Building | null> {
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const metaK = keys.find(
+      (k) => k.startsWith("building:") && k.endsWith(":meta"),
+    );
+    if (!metaK) return null;
+    const raw = await AsyncStorage.getItem(metaK);
+    return raw ? (JSON.parse(raw) as CachedMeta).building : null;
+  } catch {
+    return null;
+  }
 }
 
 export function useMapBootstrap(): MapBootstrapState & {
