@@ -23,6 +23,7 @@ const MAPPING = {
   'qrcode.viewfinder': 'qr-code-scanner',
   'star': 'star-border',
   'star.fill': 'star',
+  'person.crop.circle.fill': 'account-circle',
 } as IconMapping;
 
 /**

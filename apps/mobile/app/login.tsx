@@ -14,11 +14,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { loginUser } from "@/src/api/maps-client";
+import { useAuth } from "@/src/auth/auth-context";
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { signIn } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -56,7 +57,7 @@ export default function LoginScreen() {
 
     setLoading(true);
     try {
-      await loginUser({ email: email.trim(), password });
+      await signIn(email.trim(), password);
       router.replace("/(tabs)");
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;

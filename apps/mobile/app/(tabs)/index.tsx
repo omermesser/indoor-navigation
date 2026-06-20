@@ -587,10 +587,15 @@ export default function HomeScreen() {
             <Text style={styles.floorIndicatorChevron}>▾</Text>
           </Pressable>
 
-          <StaleDataBadge
-            usingCachedData={usingCachedData}
-            hasMissingFloors={hasMissingFloors}
-          />
+          {/* Only warn once the refresh has settled — never while a request is
+              still in flight (otherwise the ⚠ flashes on every launch). */}
+          {loadSettled ? (
+            <StaleDataBadge
+              usingCachedData={usingCachedData}
+              hasMissingFloors={hasMissingFloors}
+              onRetry={reload}
+            />
+          ) : null}
 
           <View style={styles.topRowActions}>
             <Pressable

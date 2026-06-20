@@ -5,11 +5,20 @@ import type {
   FloorMap,
   FloorsResponse,
   LoginRequest,
+  MeResponse,
   RegisterRequest,
   SearchResponse,
 } from "@indoor/map-types";
 
 const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? "http://localhost:3001";
+
+// Max time to wait for the backend before giving up. Without this, an
+// unreachable backend (network up, server down) hangs on the OS default
+// timeout, so the app gets stuck "loading" instead of falling back to the
+// cached/offline map. Override with EXPO_PUBLIC_API_TIMEOUT_MS.
+const REQUEST_TIMEOUT_MS = Number(
+  process.env.EXPO_PUBLIC_API_TIMEOUT_MS ?? 30000,
+);
 
 class ApiRequestError extends Error {
   code?: string;
@@ -20,8 +29,36 @@ class ApiRequestError extends Error {
   }
 }
 
+// In-memory bearer token, kept in sync with secure storage by AuthProvider.
+let authToken: string | null = null;
+
+/** Set (or clear with null) the bearer token attached to every API request. */
+export function setAuthToken(token: string | null): void {
+  authToken = token;
+}
+
+function authHeaders(): Record<string, string> {
+  return authToken ? { Authorization: `Bearer ${authToken}` } : {};
+}
+
+// fetch with an abort-based timeout (RN has no built-in request timeout).
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function request<T>(path: string): Promise<T> {
-  const response = await fetch(`${baseUrl}${path}`);
+  const response = await fetchWithTimeout(`${baseUrl}${path}`, {
+    headers: authHeaders(),
+  });
 
   if (!response.ok) {
     let errorMessage = `Request failed with status ${response.status}`;
@@ -42,9 +79,9 @@ async function request<T>(path: string): Promise<T> {
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`${baseUrl}${path}`, {
+  const response = await fetchWithTimeout(`${baseUrl}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify(body),
   });
 
@@ -94,6 +131,10 @@ export async function registerUser(req: RegisterRequest): Promise<AuthResponse> 
 
 export async function loginUser(req: LoginRequest): Promise<AuthResponse> {
   return post<AuthResponse>("/api/auth/login", req);
+}
+
+export async function fetchMe(): Promise<MeResponse> {
+  return request<MeResponse>("/api/auth/me");
 }
 
 export function getApiBaseUrl(): string {
