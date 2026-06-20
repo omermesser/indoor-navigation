@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Image,
-  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -18,15 +19,17 @@ import SkiaMapCanvas from "@/src/components/map/skia-map-canvas";
 import { StaleDataBadge } from "@/src/components/StaleDataBadge";
 import { useMapBootstrap } from "@/src/hooks/use-map-bootstrap";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { HamburgerMenu } from "@/src/components/HamburgerMenu";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
 import { useSelectedBuilding } from "@/src/context/selected-building-context";
+import { usePreferences } from "@/src/hooks/use-preferences";
 import { findRoute, computeInstructions } from "@indoor/algorithms";
 import type { RouteInstruction } from "@indoor/algorithms";
 import type { FloorMap } from "@indoor/map-types";
 import InstructionBanner from "@/src/components/navigation/instruction-banner";
 
-const ACTIVE_ZOOM_BUTTON_COLOR = "#174c8f";
-const DISABLED_ZOOM_BUTTON_COLOR = "#9aaec4";
+const ACTIVE_ZOOM_BUTTON_COLOR = "#1cb89a";
+const DISABLED_ZOOM_BUTTON_COLOR = "#74b5a5";
 
 const FIT_PADDING = 18;
 // Comfort band for the initial fit, and the hard zoom limits, in screen px per
@@ -165,10 +168,14 @@ export default function HomeScreen() {
   const { place, setPlace, start, setStart } = useSelectedPlace();
   const { selectedBuildingId, hydrated: buildingHydrated } =
     useSelectedBuilding();
+  const { prefs } = usePreferences();
   const [showRoute, setShowRoute] = useState(true);
-  const [floorPickerVisible, setFloorPickerVisible] = useState(false);
   const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
-  const [baseScale, setBaseScale] = useState(1); // initial fit scale (label/marker sizing)
+  const [baseScale, setBaseScale] = useState(1);
+  const [navPanelOpen, setNavPanelOpen] = useState(false);
+  const [floorPickerExpanded, setFloorPickerExpanded] = useState(false);
+  const floorListAnim = useRef(new Animated.Value(0)).current;
+  const floorAutoCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Transform shared values (read/written on the UI thread by gestures).
   const scale = useSharedValue(1);
@@ -282,6 +289,11 @@ export default function HomeScreen() {
     if (targetFloor && floor?.id !== target.floorId) selectFloor(targetFloor);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start, place]);
+
+  // Auto-open the nav panel whenever a start or destination is set.
+  useEffect(() => {
+    if (place || start) setNavPanelOpen(true);
+  }, [place, start]);
 
   // Once the relevant floor is loaded, show the destination pin and frame the
   // most recent selection (destination preferred, else start) in the viewport.
@@ -421,6 +433,20 @@ export default function HomeScreen() {
 
   const currentInstruction = navSteps[stepIndex] ?? null;
 
+  const nodeFloorById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const node of graph.nodes) map.set(node.id, node.floorId);
+    return map;
+  }, [graph.nodes]);
+
+  const portalKindById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const node of graph.nodes) {
+      if (node.kind === "portal") map.set(node.id, node.data.portalKind);
+    }
+    return map;
+  }, [graph.nodes]);
+
   useEffect(() => {
     if (!computedRoute || graph.nodes.length === 0) {
       setNavSteps([]);
@@ -453,27 +479,24 @@ export default function HomeScreen() {
     }
 
     setIsRouting(true);
+
+    const weightedEdges = graph.edges.map((edge) => {
+      const kind = portalKindById.get(edge.fromNodeId) ?? portalKindById.get(edge.toNodeId);
+      if (!kind) return edge;
+      const isStairs = kind === "stairs";
+      const isElevatorLike = kind === "elevator" || kind === "escalator";
+      let mult = 1;
+      if (prefs.mobilityMode === "prefer_elevators" && isStairs)   mult = 100;
+      if (prefs.mobilityMode === "elevators_only"   && isStairs)   mult = 1e9;
+      if (prefs.mobilityMode === "prefer_stairs"    && isElevatorLike) mult = 100;
+      return mult === 1 ? edge : { ...edge, distanceMeters: edge.distanceMeters * mult };
+    });
+
     setComputedRoute(
-      findRoute(graph.nodes, graph.edges, graph.rooms, fromId, toId),
+      findRoute(graph.nodes, weightedEdges, graph.rooms, fromId, toId),
     );
     setIsRouting(false);
-  }, [graph, start, place]);
-
-  // Group the (possibly cross-floor) route into per-floor segments. The last node
-  // of each non-final segment is the portal taken to reach the next floor.
-  const nodeFloorById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const node of graph.nodes) map.set(node.id, node.floorId);
-    return map;
-  }, [graph.nodes]);
-
-  const portalKindById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const node of graph.nodes) {
-      if (node.kind === "portal") map.set(node.id, node.data.portalKind);
-    }
-    return map;
-  }, [graph.nodes]);
+  }, [graph, start, place, prefs.mobilityMode, portalKindById]);
 
   const segments = useMemo(() => {
     const ids = computedRoute?.nodeIds ?? [];
@@ -551,12 +574,29 @@ export default function HomeScreen() {
     setPinPlace(null);
     setNavSteps([]);
     setStepIndex(0);
+    setNavPanelOpen(false);
+    resetView();
   };
 
   const handleRelocateWithQr = () => router.push("/scan");
 
-  // No map selected (e.g. cold launch landing here) — send the user to the
-  // maps home to pick one. Placed after all hooks to keep their order stable.
+  const closeFloorPicker = () => {
+    setFloorPickerExpanded(false);
+    Animated.timing(floorListAnim, { toValue: 0, duration: 160, useNativeDriver: false }).start();
+    if (floorAutoCloseTimer.current) {
+      clearTimeout(floorAutoCloseTimer.current);
+      floorAutoCloseTimer.current = null;
+    }
+  };
+
+  const toggleFloorPicker = () => {
+    if (!floorPickerExpanded) {
+      setFloorPickerExpanded(true);
+      Animated.spring(floorListAnim, { toValue: 1, useNativeDriver: false, tension: 300, friction: 22 }).start();
+    } else {
+      closeFloorPicker();
+    }
+  };
 
   const handleNextStep = () => {
     const completed = navSteps[stepIndex];
@@ -569,6 +609,27 @@ export default function HomeScreen() {
       completed.toFloorId
     ) {
       const targetFloor = floors.find((f) => f.id === completed.toFloorId);
+      if (targetFloor) selectFloor(targetFloor);
+    }
+  };
+
+  const handlePrevStep = () => {
+    const prevIndex = stepIndex - 1;
+    setStepIndex(prevIndex);
+    const prevStep = navSteps[prevIndex];
+    if (
+      prevStep &&
+      (prevStep.action === "take-stairs" ||
+        prevStep.action === "take-elevator" ||
+        prevStep.action === "take-escalator") &&
+      prevStep.toFloorId
+    ) {
+      // Returning to the floor before the transition: find the floor we came from
+      const originFloorId = navSteps[prevIndex - 1]
+        ? undefined
+        : prevStep.toFloorId;
+      const targetId = originFloorId ?? floors.find((f) => f.id !== prevStep.toFloorId)?.id;
+      const targetFloor = floors.find((f) => f.id === targetId);
       if (targetFloor) selectFloor(targetFloor);
     }
   };
@@ -612,12 +673,13 @@ export default function HomeScreen() {
               </Text>
             </Pressable>
 
-            <Pressable
-              style={styles.floorIndicator}
-              onPress={() => setFloorPickerVisible(true)}
-            >
+            <Pressable style={styles.floorIndicator} onPress={toggleFloorPicker}>
               <Text style={styles.floorIndicatorText}>{floor?.name ?? "—"}</Text>
-              <Text style={styles.floorIndicatorChevron}>▾</Text>
+              <IconSymbol
+                name={floorPickerExpanded ? "chevron.up" : "chevron.down"}
+                size={16}
+                color="#1cb89a"
+              />
             </Pressable>
 
             {/* Only warn once the refresh has settled — never while a request is
@@ -634,25 +696,54 @@ export default function HomeScreen() {
           <View style={styles.topRowActions}>
             <Pressable
               style={styles.searchButton}
-              onPress={() => router.push("/scan")}
-              accessibilityLabel="Scan a QR code to set your location"
+              onPress={() => setNavPanelOpen((v) => !v)}
+              accessibilityLabel="Open navigation panel"
             >
-              <IconSymbol
-                name="qrcode.viewfinder"
-                size={18}
-                color="#ffffff"
+              <Image
+                source={require("../../assets/images/navigate-icon.png")}
+                style={[styles.navigateIcon, navPanelOpen && styles.navigateIconActive]}
               />
             </Pressable>
-            <Pressable
-              style={styles.searchButton}
-              onPress={() => router.push("/search")}
-            >
-              <IconSymbol name="magnifyingglass" size={18} color="#ffffff" />
-            </Pressable>
+            <HamburgerMenu />
           </View>
         </View>
 
-        {currentInstruction === null ? (
+        {floors.length > 1 ? (
+          <Animated.View
+            style={[
+              styles.floorDropdown,
+              {
+                maxHeight: floorListAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 80] }),
+                opacity: floorListAnim,
+              },
+            ]}
+            pointerEvents={floorPickerExpanded ? "auto" : "none"}
+          >
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.floorDropdownContent}
+            >
+              {[...floors].sort((a, b) => a.level - b.level).map((f) => (
+                <Pressable
+                  key={f.id}
+                  style={[styles.floorDropdownPill, f.id === floor?.id && styles.floorDropdownPillActive]}
+                  onPress={() => {
+                    selectFloor(f);
+                    if (floorAutoCloseTimer.current) clearTimeout(floorAutoCloseTimer.current);
+                    floorAutoCloseTimer.current = setTimeout(closeFloorPicker, 10_000);
+                  }}
+                >
+                  <Text style={[styles.floorDropdownPillText, f.id === floor?.id && styles.floorDropdownPillTextActive]}>
+                    {f.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </Animated.View>
+        ) : null}
+
+        {navPanelOpen && currentInstruction === null ? (
           <View style={styles.navBar}>
             <View style={styles.navRows}>
               <Pressable
@@ -668,6 +759,9 @@ export default function HomeScreen() {
                 >
                   {start?.name ?? "Choose starting point"}
                 </Text>
+                <Pressable hitSlop={8} onPress={() => router.push("/scan")}>
+                  <IconSymbol name="qrcode.viewfinder" size={19} color="#74b5a5" />
+                </Pressable>
               </Pressable>
               <View style={styles.navDivider} />
               <Pressable
@@ -713,14 +807,14 @@ export default function HomeScreen() {
 
         {status === "loading" ? (
           <View style={styles.loadingBadge}>
-            <ActivityIndicator size="small" color="#174c8f" />
+            <ActivityIndicator size="small" color="#1cb89a" />
             <Text style={styles.loadingBadgeText}>Loading map data...</Text>
           </View>
         ) : null}
 
         {status === "success" && !floorMap && !loadSettled ? (
           <View style={styles.loadingBadge}>
-            <ActivityIndicator size="small" color="#174c8f" />
+            <ActivityIndicator size="small" color="#1cb89a" />
             <Text style={styles.loadingBadgeText}>Loading floor…</Text>
           </View>
         ) : null}
@@ -735,7 +829,7 @@ export default function HomeScreen() {
 
         {isRouting ? (
           <View style={styles.loadingBadge}>
-            <ActivityIndicator size="small" color="#174c8f" />
+            <ActivityIndicator size="small" color="#1cb89a" />
             <Text style={styles.loadingBadgeText}>Finding route…</Text>
           </View>
         ) : null}
@@ -770,6 +864,7 @@ export default function HomeScreen() {
             />
           </Pressable>
         </View>
+
         <GestureDetector gesture={mapGesture}>
           <View
             collapsable={false}
@@ -810,51 +905,16 @@ export default function HomeScreen() {
             destinationName={place.name}
             showRoute={showRoute}
             hasNextStep={stepIndex < navSteps.length - 1}
+            hasPrevStep={stepIndex > 0}
             onToggleRoute={() => setShowRoute((prev) => !prev)}
             onNextStep={handleNextStep}
+            onPrevStep={handlePrevStep}
             onQrScan={handleRelocateWithQr}
             onCancel={clearNavigation}
           />
         </View>
       ) : null}
 
-      <Modal
-        visible={floorPickerVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setFloorPickerVisible(false)}
-      >
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setFloorPickerVisible(false)}
-        >
-          <View style={styles.floorPickerSheet}>
-            <Text style={styles.floorPickerTitle}>Select Floor</Text>
-            {floors.map((f) => (
-              <Pressable
-                key={f.id}
-                style={[
-                  styles.floorPickerItem,
-                  f.id === floor?.id && styles.floorPickerItemActive,
-                ]}
-                onPress={() => {
-                  selectFloor(f);
-                  setFloorPickerVisible(false);
-                }}
-              >
-                <Text
-                  style={[
-                    styles.floorPickerItemText,
-                    f.id === floor?.id && styles.floorPickerItemTextActive,
-                  ]}
-                >
-                  {f.name}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </Pressable>
-      </Modal>
     </View>
   );
 }
@@ -862,7 +922,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: "#f7fafc",
+    backgroundColor: "#f2faf8",
   },
   bootScreen: {
     flex: 1,
@@ -879,7 +939,7 @@ const styles = StyleSheet.create({
   mapViewport: {
     overflow: "hidden",
     borderRadius: 14,
-    backgroundColor: "#eef3f9",
+    backgroundColor: "#d8f0ea",
   },
   mapHorizontalScroll: {
     flex: 1,
@@ -935,17 +995,17 @@ const styles = StyleSheet.create({
     width: 40,
     fontSize: 12,
     fontWeight: "700",
-    color: "#9aaec4",
+    color: "#74b5a5",
     textTransform: "uppercase",
   },
   navValue: {
     flex: 1,
     fontSize: 15,
     fontWeight: "600",
-    color: "#15273d",
+    color: "#0a3d30",
   },
   navValuePlaceholder: {
-    color: "#9aaec4",
+    color: "#74b5a5",
     fontWeight: "500",
   },
   navDivider: {
@@ -956,12 +1016,12 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: "#eef3f9",
+    backgroundColor: "#d8f0ea",
     alignItems: "center",
     justifyContent: "center",
   },
   navClearText: {
-    color: "#174c8f",
+    color: "#1cb89a",
     fontSize: 14,
     fontWeight: "700",
   },
@@ -988,7 +1048,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   loadingBadgeText: {
-    color: "#244768",
+    color: "#0e5042",
     fontSize: 14,
   },
   errorBadge: {
@@ -1009,7 +1069,7 @@ const styles = StyleSheet.create({
   },
   reloadButton: {
     alignSelf: "flex-start",
-    backgroundColor: "#174c8f",
+    backgroundColor: "#1cb89a",
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 10,
@@ -1021,7 +1081,7 @@ const styles = StyleSheet.create({
   overlayZoomText: {
     fontSize: 26,
     fontWeight: "300",
-    color: "#15273d",
+    color: "#0a3d30",
     lineHeight: 30,
     textAlign: "center",
   },
@@ -1069,9 +1129,16 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: ACTIVE_ZOOM_BUTTON_COLOR,
     alignItems: "center",
     justifyContent: "center",
+  },
+  navigateIcon: {
+    width: 24,
+    height: 24,
+    resizeMode: "contain",
+  },
+  navigateIconActive: {
+    tintColor: "#1cb89a",
   },
   rotateResetIcon: {
     width: 22,
@@ -1081,58 +1148,62 @@ const styles = StyleSheet.create({
   floorIndicator: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    backgroundColor: "#174c8f",
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 10,
+    gap: 6,
+    backgroundColor: "#ffffff",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: "#1cb89a",
+    shadowColor: "#1cb89a",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 5,
+    elevation: 3,
   },
   floorIndicatorText: {
-    color: "#ffffff",
+    color: "#1cb89a",
     fontWeight: "700",
+    fontSize: 14,
   },
-  floorIndicatorChevron: {
+  floorDropdown: {
+    width: "100%",
+    overflow: "hidden",
+  },
+  floorDropdownContent: {
+    flexDirection: "row",
+    gap: 8,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  floorDropdownPill: {
+    backgroundColor: "#ffffff",
+    borderRadius: 24,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 2,
+    borderColor: "#1cb89a",
+    shadowColor: "#1cb89a",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  floorDropdownPillActive: {
+    backgroundColor: "#1cb89a",
+  },
+  floorDropdownPillText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#1cb89a",
+  },
+  floorDropdownPillTextActive: {
     color: "#ffffff",
-    fontSize: 10,
   },
   navigationCardWrapper: {
     position: "absolute",
     left: 12,
     right: 12,
     zIndex: 10,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  floorPickerSheet: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    padding: 16,
-    minWidth: 220,
-    gap: 4,
-  },
-  floorPickerTitle: {
-    fontWeight: "700",
-    fontSize: 16,
-    color: "#15273d",
-    marginBottom: 8,
-  },
-  floorPickerItem: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  floorPickerItemActive: {
-    backgroundColor: "#e8f0fb",
-  },
-  floorPickerItemText: {
-    color: "#15273d",
-    fontWeight: "600",
-  },
-  floorPickerItemTextActive: {
-    color: "#174c8f",
   },
 });

@@ -42,6 +42,31 @@ export const register = async (
   });
 };
 
+const ChangePasswordSchema = z.object({
+  userId:          z.string().min(1),
+  currentPassword: z.string().min(1),
+  newPassword:     z.string().min(6),
+});
+
+export const changePassword = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const parsed = ChangePasswordSchema.safeParse(req.body);
+  if (!parsed.success) badRequest(parsed.error.issues[0]?.message ?? "Invalid input");
+
+  const { userId, currentPassword, newPassword } = parsed.data!;
+  const user = await UserModel.findById(userId);
+
+  if (!user || !(await bcrypt.compare(currentPassword, user.passwordHash)))
+    unauthorized("INVALID_CREDENTIALS", "Current password is incorrect.");
+
+  user.passwordHash = await bcrypt.hash(newPassword, 10);
+  await user.save();
+
+  res.json({ success: true });
+};
+
 export const login = async (
   req: Request,
   res: Response<AuthResponse>,

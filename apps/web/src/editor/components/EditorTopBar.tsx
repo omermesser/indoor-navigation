@@ -65,6 +65,11 @@ export const EditorTopBar = () => {
   return (
     <header className="relative flex items-center justify-between gap-4 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700">
       <div className="flex min-w-0 items-center gap-4">
+        <img
+          src="/official-icon.png"
+          alt="Indoor Navigation"
+          className="h-7 w-auto object-contain"
+        />
         <ActionButton
           variant="ghost"
           size="sm"
