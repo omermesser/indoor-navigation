@@ -37,6 +37,8 @@ interface SkiaMapCanvasProps {
   startPin?: PinTarget | null;
   /** Portal node id to highlight as the floor-transition point for this floor. */
   highlightPortalId?: string | null;
+  /** Floor-px position of the user's current location during navigation. */
+  userLocation?: { x: number; y: number } | null;
 }
 
 type Position = { x: number; y: number };
@@ -57,6 +59,7 @@ const ROOM_LABEL_MAX_WIDTH = 132;
 const ROOM_LABEL_MAX_LINES = 3;
 const PORTAL_SIZE = 28;
 const PORTAL_ICON = 18;
+const USER_LOCATION_SIZE = 40;
 
 function buildWrappedLines(
   words: string[],
@@ -167,6 +170,7 @@ export default function SkiaMapCanvas({
   pinPlace = null,
   startPin = null,
   highlightPortalId = null,
+  userLocation = null,
 }: SkiaMapCanvasProps) {
   const { scale, angle, tx, ty } = transform;
 
@@ -415,6 +419,22 @@ export default function SkiaMapCanvas({
           </UprightMarker>
         ))}
 
+        {userLocation ? (
+          <UprightMarker
+            transform={transform}
+            ax={userLocation.x}
+            ay={userLocation.y}
+            width={USER_LOCATION_SIZE}
+            height={USER_LOCATION_SIZE}
+          >
+            <Image
+              source={require("../../../assets/images/self-location-icon.png")}
+              resizeMode="contain"
+              style={styles.userLocationIcon}
+            />
+          </UprightMarker>
+        ) : null}
+
         {roomLabels.map((label) => (
           <UprightMarker
             key={label.id}
@@ -480,5 +500,9 @@ const styles = StyleSheet.create({
     width: PORTAL_ICON,
     height: PORTAL_ICON,
     tintColor: "#ffffff",
+  },
+  userLocationIcon: {
+    width: USER_LOCATION_SIZE,
+    height: USER_LOCATION_SIZE,
   },
 });

@@ -564,6 +564,14 @@ export default function HomeScreen() {
       : null;
   }, [start, floorMap]);
 
+  const userLocationPoint = useMemo(() => {
+    if (!computedRoute || navSteps.length === 0 || !floorMap) return null;
+    const nodeIndex = stepIndex === 0 ? 0 : (navSteps[stepIndex - 1]?.nodeIndex ?? 0);
+    const nodeId = computedRoute.nodeIds[nodeIndex];
+    if (!nodeId || nodeFloorById.get(nodeId) !== floorMap.floorId) return null;
+    return floorMap.nodes.find((n) => n.id === nodeId)?.position ?? null;
+  }, [computedRoute, navSteps, stepIndex, floorMap, nodeFloorById]);
+
   const clearNavigation = () => {
     setStart(null);
     setPlace(null);
@@ -849,6 +857,7 @@ export default function HomeScreen() {
               highlightPortalId={
                 showRoute ? (currentSegment?.portalNodeId ?? null) : null
               }
+              userLocation={userLocationPoint}
             />
           </View>
         </GestureDetector>
