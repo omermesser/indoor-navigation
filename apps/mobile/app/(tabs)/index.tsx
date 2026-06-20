@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  Animated,
   Image,
   Modal,
   Pressable,
@@ -24,8 +26,8 @@ import type { RouteInstruction } from "@indoor/algorithms";
 import type { FloorMap } from "@indoor/map-types";
 import InstructionBanner from "@/src/components/navigation/instruction-banner";
 
-const ACTIVE_ZOOM_BUTTON_COLOR = "#174c8f";
-const DISABLED_ZOOM_BUTTON_COLOR = "#9aaec4";
+const ACTIVE_ZOOM_BUTTON_COLOR = "#1cb89a";
+const DISABLED_ZOOM_BUTTON_COLOR = "#74b5a5";
 
 const FIT_PADDING = 18;
 // Comfort band for the initial fit, and the hard zoom limits, in screen px per
@@ -163,6 +165,8 @@ export default function HomeScreen() {
   const { place, setPlace, start, setStart } = useSelectedPlace();
   const [showRoute, setShowRoute] = useState(true);
   const [floorPickerVisible, setFloorPickerVisible] = useState(false);
+  const [menuVisible, setMenuVisible] = useState(false);
+  const menuAnim = useRef(new Animated.Value(0)).current;
   const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
   const [baseScale, setBaseScale] = useState(1); // initial fit scale (label/marker sizing)
 
@@ -551,6 +555,17 @@ export default function HomeScreen() {
 
   const handleRelocateWithQr = () => router.push("/scan");
 
+  const openMenu = () => {
+    setMenuVisible(true);
+    Animated.spring(menuAnim, { toValue: 1, useNativeDriver: true }).start();
+  };
+
+  const closeMenu = () => {
+    Animated.timing(menuAnim, { toValue: 0, duration: 200, useNativeDriver: true }).start(() =>
+      setMenuVisible(false),
+    );
+  };
+
   const handleNextStep = () => {
     const completed = navSteps[stepIndex];
     setStepIndex((i) => i + 1);
@@ -598,17 +613,10 @@ export default function HomeScreen() {
               onPress={() => router.push("/scan")}
               accessibilityLabel="Scan a QR code to set your location"
             >
-              <IconSymbol
-                name="qrcode.viewfinder"
-                size={18}
-                color="#ffffff"
-              />
+              <IconSymbol name="qrcode.viewfinder" size={22} color="#0a3d30" />
             </Pressable>
-            <Pressable
-              style={styles.searchButton}
-              onPress={() => router.push("/search")}
-            >
-              <IconSymbol name="magnifyingglass" size={18} color="#ffffff" />
+            <Pressable style={styles.searchButton} onPress={openMenu}>
+              <IconSymbol name="line.3.horizontal" size={22} color="#0a3d30" />
             </Pressable>
           </View>
         </View>
@@ -674,14 +682,14 @@ export default function HomeScreen() {
 
         {status === "loading" ? (
           <View style={styles.loadingBadge}>
-            <ActivityIndicator size="small" color="#174c8f" />
+            <ActivityIndicator size="small" color="#1cb89a" />
             <Text style={styles.loadingBadgeText}>Loading map data...</Text>
           </View>
         ) : null}
 
         {status === "success" && !floorMap && !loadSettled ? (
           <View style={styles.loadingBadge}>
-            <ActivityIndicator size="small" color="#174c8f" />
+            <ActivityIndicator size="small" color="#1cb89a" />
             <Text style={styles.loadingBadgeText}>Loading floor…</Text>
           </View>
         ) : null}
@@ -696,7 +704,7 @@ export default function HomeScreen() {
 
         {isRouting ? (
           <View style={styles.loadingBadge}>
-            <ActivityIndicator size="small" color="#174c8f" />
+            <ActivityIndicator size="small" color="#1cb89a" />
             <Text style={styles.loadingBadgeText}>Finding route…</Text>
           </View>
         ) : null}
@@ -816,6 +824,76 @@ export default function HomeScreen() {
           </View>
         </Pressable>
       </Modal>
+
+      <Modal
+        visible={menuVisible}
+        transparent
+        animationType="none"
+        onRequestClose={closeMenu}
+      >
+        <Pressable style={styles.menuBackdrop} onPress={closeMenu}>
+          <Animated.View
+            style={[
+              styles.menuDrawer,
+              {
+                transform: [
+                  {
+                    translateX: menuAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [width * 0.72, 0],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <View style={styles.menuLogoSection}>
+              <View style={styles.menuLogoClip}>
+                <Image
+                  source={require("../../assets/images/official-icon.png")}
+                  style={styles.menuLogoImage}
+                />
+              </View>
+              <Text style={styles.menuLogoTagline}>Never get lost again.</Text>
+            </View>
+
+            <View style={styles.menuDivider} />
+
+            <Pressable
+              style={styles.menuItem}
+              onPress={() => {
+                closeMenu();
+                setTimeout(() => router.push("/search"), 220);
+              }}
+            >
+              <IconSymbol name="magnifyingglass" size={22} color="#0a3d30" />
+              <Text style={styles.menuItemText}>Search</Text>
+            </Pressable>
+
+            <View style={styles.menuDivider} />
+
+            <Pressable
+              style={styles.menuItem}
+              onPress={closeMenu}
+            >
+              <IconSymbol name="map" size={22} color="#0a3d30" />
+              <Text style={styles.menuItemText}>Map</Text>
+            </Pressable>
+
+            <View style={styles.menuDivider} />
+
+            <Pressable
+              style={[styles.menuItem, styles.menuItemDisabled]}
+              onPress={() =>
+                Alert.alert("Coming Soon", "Settings will be available in a future update.")
+              }
+            >
+              <IconSymbol name="gearshape" size={22} color="#94a3b8" />
+              <Text style={[styles.menuItemText, styles.menuItemTextDisabled]}>Settings</Text>
+            </Pressable>
+          </Animated.View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -823,7 +901,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: "#f7fafc",
+    backgroundColor: "#f2faf8",
   },
   mapContainer: {
     flex: 1,
@@ -834,7 +912,7 @@ const styles = StyleSheet.create({
   mapViewport: {
     overflow: "hidden",
     borderRadius: 14,
-    backgroundColor: "#eef3f9",
+    backgroundColor: "#d8f0ea",
   },
   mapHorizontalScroll: {
     flex: 1,
@@ -890,17 +968,17 @@ const styles = StyleSheet.create({
     width: 40,
     fontSize: 12,
     fontWeight: "700",
-    color: "#9aaec4",
+    color: "#74b5a5",
     textTransform: "uppercase",
   },
   navValue: {
     flex: 1,
     fontSize: 15,
     fontWeight: "600",
-    color: "#15273d",
+    color: "#0a3d30",
   },
   navValuePlaceholder: {
-    color: "#9aaec4",
+    color: "#74b5a5",
     fontWeight: "500",
   },
   navDivider: {
@@ -911,12 +989,12 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: "#eef3f9",
+    backgroundColor: "#d8f0ea",
     alignItems: "center",
     justifyContent: "center",
   },
   navClearText: {
-    color: "#174c8f",
+    color: "#1cb89a",
     fontSize: 14,
     fontWeight: "700",
   },
@@ -943,7 +1021,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   loadingBadgeText: {
-    color: "#244768",
+    color: "#0e5042",
     fontSize: 14,
   },
   errorBadge: {
@@ -964,7 +1042,7 @@ const styles = StyleSheet.create({
   },
   reloadButton: {
     alignSelf: "flex-start",
-    backgroundColor: "#174c8f",
+    backgroundColor: "#1cb89a",
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 10,
@@ -976,7 +1054,7 @@ const styles = StyleSheet.create({
   overlayZoomText: {
     fontSize: 26,
     fontWeight: "300",
-    color: "#15273d",
+    color: "#0a3d30",
     lineHeight: 30,
     textAlign: "center",
   },
@@ -1006,7 +1084,6 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: ACTIVE_ZOOM_BUTTON_COLOR,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1019,7 +1096,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#174c8f",
+    backgroundColor: "#1cb89a",
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 10,
@@ -1054,7 +1131,7 @@ const styles = StyleSheet.create({
   floorPickerTitle: {
     fontWeight: "700",
     fontSize: 16,
-    color: "#15273d",
+    color: "#0a3d30",
     marginBottom: 8,
   },
   floorPickerItem: {
@@ -1063,13 +1140,71 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   floorPickerItemActive: {
-    backgroundColor: "#e8f0fb",
+    backgroundColor: "#d0f0e8",
   },
   floorPickerItemText: {
-    color: "#15273d",
+    color: "#0a3d30",
     fontWeight: "600",
   },
   floorPickerItemTextActive: {
-    color: "#174c8f",
+    color: "#1cb89a",
+  },
+  menuBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    flexDirection: "row",
+    justifyContent: "flex-end",
+  },
+  menuDrawer: {
+    width: "72%",
+    backgroundColor: "#ffffff",
+    borderLeftWidth: 1,
+    borderLeftColor: "#e2e8e0",
+    paddingTop: 56,
+    paddingHorizontal: 16,
+  },
+  menuLogoSection: {
+    paddingVertical: 20,
+    paddingHorizontal: 8,
+    alignItems: "center",
+  },
+  menuLogoClip: {
+    width: 72,
+    height: 72,
+    overflow: "hidden",
+    marginBottom: 6,
+  },
+  menuLogoImage: {
+    width: 230,
+    height: 72,
+  },
+  menuLogoTagline: {
+    fontSize: 13,
+    color: "#74b5a5",
+    fontWeight: "500",
+    textAlign: "center",
+  },
+  menuDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#d1e8d9",
+    marginHorizontal: 8,
+  },
+  menuItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingVertical: 16,
+    paddingHorizontal: 8,
+  },
+  menuItemDisabled: {
+    opacity: 0.45,
+  },
+  menuItemText: {
+    fontSize: 17,
+    fontWeight: "600",
+    color: "#0a3d30",
+  },
+  menuItemTextDisabled: {
+    color: "#64748b",
   },
 });

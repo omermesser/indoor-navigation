@@ -23,6 +23,8 @@ const MAPPING = {
   'qrcode.viewfinder': 'qr-code-scanner',
   'star': 'star-border',
   'star.fill': 'star',
+  'line.3.horizontal': 'menu',
+  'gearshape': 'settings',
 } as IconMapping;
 
 /**

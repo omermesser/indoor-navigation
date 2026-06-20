@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -82,8 +83,8 @@ export default function LoginScreen() {
     passwordError ? styles.inputWrapperError : null,
   ];
 
-  const emailIconColor = emailError ? "#c0392b" : emailFocused ? "#174c8f" : "#b0bec5";
-  const passwordIconColor = passwordError ? "#c0392b" : passwordFocused ? "#174c8f" : "#b0bec5";
+  const emailIconColor = emailError ? "#c0392b" : emailFocused ? "#1cb89a" : "#b0bec5";
+  const passwordIconColor = passwordError ? "#c0392b" : passwordFocused ? "#1cb89a" : "#b0bec5";
 
   const loginDisabled = loading || (!email.trim() && !password);
 
@@ -103,10 +104,10 @@ export default function LoginScreen() {
       >
         {/* Brand */}
         <View style={styles.brand}>
-          <View style={styles.logoCircle}>
-            <Ionicons name="navigate" size={32} color="#ffffff" />
-          </View>
-          <Text style={styles.appName}>Indoor Navigation</Text>
+          <Image
+            source={require("@/assets/images/official-icon.png")}
+            style={styles.logoImage}
+          />
           <Text style={styles.appTagline}>Find your way, anywhere inside.</Text>
         </View>
 
@@ -232,30 +233,15 @@ const styles = StyleSheet.create({
     marginBottom: 40,
     marginTop: 8,
   },
-  logoCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 22,
-    backgroundColor: "#174c8f",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-    shadowColor: "#174c8f",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  appName: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: "#15273d",
-    letterSpacing: -0.3,
-    marginBottom: 4,
+  logoImage: {
+    width: 240,
+    height: 90,
+    resizeMode: "contain",
+    marginBottom: 8,
   },
   appTagline: {
     fontSize: 14,
-    color: "#9aaec4",
+    color: "#74b5a5",
     fontWeight: "400",
   },
   form: {
@@ -264,13 +250,15 @@ const styles = StyleSheet.create({
   formHeading: {
     fontSize: 26,
     fontWeight: "700",
-    color: "#15273d",
+    color: "#0a3d30",
     marginBottom: 4,
+    textAlign: "left",
   },
   formSubheading: {
     fontSize: 14,
-    color: "#9aaec4",
+    color: "#74b5a5",
     marginBottom: 28,
+    textAlign: "left",
   },
   fieldGroup: {
     marginBottom: 8,
@@ -294,7 +282,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   inputWrapperFocused: {
-    borderColor: "#174c8f",
+    borderColor: "#1cb89a",
     backgroundColor: "#f0f5ff",
   },
   inputWrapperError: {
@@ -304,7 +292,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 15,
-    color: "#15273d",
+    color: "#0a3d30",
     padding: 0,
   },
   errorSlot: {
@@ -336,7 +324,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   loginButton: {
-    backgroundColor: "#174c8f",
+    backgroundColor: "#1cb89a",
     borderRadius: 12,
     paddingVertical: 16,
     alignItems: "center",
@@ -344,7 +332,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
     marginTop: 4,
-    shadowColor: "#174c8f",
+    shadowColor: "#1cb89a",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
@@ -386,7 +374,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#f7fafc",
   },
   createAccountButtonText: {
-    color: "#174c8f",
+    color: "#1cb89a",
     fontSize: 16,
     fontWeight: "700",
   },

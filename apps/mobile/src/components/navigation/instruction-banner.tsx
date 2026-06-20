@@ -85,7 +85,7 @@ export default function InstructionBanner({
         <IconSymbol
           name={expanded ? "chevron.down" : "chevron.up"}
           size={16}
-          color="#9aaec4"
+          color="#74b5a5"
         />
       </Pressable>
 
@@ -185,7 +185,7 @@ export default function InstructionBanner({
             <IconSymbol
               name={showRoute ? "eye" : "eye.slash"}
               size={18}
-              color="#174c8f"
+              color="#1cb89a"
             />
           </Pressable>
           <Pressable style={styles.cancelButton} hitSlop={8} onPress={onCancel}>
@@ -230,7 +230,7 @@ export default function InstructionBanner({
             <IconSymbol
               name="arrow.right.to.line"
               size={18}
-              color={hasNextStep ? "#174c8f" : "#9aaec4"}
+              color={hasNextStep ? "#1cb89a" : "#74b5a5"}
             />
             <Text
               style={[
@@ -244,7 +244,7 @@ export default function InstructionBanner({
         )}
         <View style={styles.actionButtonDivider} />
         <Pressable style={styles.actionButton} onPress={onQrScan}>
-          <IconSymbol name="qrcode.viewfinder" size={18} color="#174c8f" />
+          <IconSymbol name="qrcode.viewfinder" size={18} color="#1cb89a" />
           <Text
             style={[styles.actionButtonText, styles.actionButtonTextActive]}
           >
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   stepRowCurrent: {
-    backgroundColor: "#f0f6ff",
+    backgroundColor: "#e8f7ef",
     marginHorizontal: -4,
     paddingHorizontal: 4,
     borderRadius: 8,
@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#cbd5e1",
   },
   stepDotCurrent: {
-    backgroundColor: "#174c8f",
+    backgroundColor: "#1cb89a",
     width: 10,
     height: 10,
     borderRadius: 5,
@@ -306,19 +306,19 @@ const styles = StyleSheet.create({
   },
   stepArrow: {
     fontSize: 14,
-    color: "#15273d",
+    color: "#0a3d30",
     width: 18,
     textAlign: "center",
   },
   stepLabel: {
     flex: 1,
     fontSize: 14,
-    color: "#15273d",
+    color: "#0a3d30",
     fontWeight: "500",
   },
   stepLabelCurrent: {
     fontWeight: "700",
-    color: "#174c8f",
+    color: "#1cb89a",
   },
   stepTextPast: {
     color: "#94a3b8",
@@ -343,7 +343,7 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: "#174c8f",
+    backgroundColor: "#1cb89a",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -374,12 +374,12 @@ const styles = StyleSheet.create({
   actionText: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#15273d",
+    color: "#0a3d30",
   },
   distanceText: {
     fontSize: 14,
     fontWeight: "500",
-    color: "#174c8f",
+    color: "#1cb89a",
   },
   headerButtons: {
     flexDirection: "row",
@@ -417,10 +417,10 @@ const styles = StyleSheet.create({
   },
   routeName: {
     fontWeight: "600",
-    color: "#15273d",
+    color: "#0a3d30",
   },
   routeArrow: {
-    color: "#9aaec4",
+    color: "#74b5a5",
   },
   actionRow: {
     flexDirection: "row",
@@ -442,10 +442,10 @@ const styles = StyleSheet.create({
   actionButtonText: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#9aaec4",
+    color: "#74b5a5",
   },
   actionButtonTextActive: {
-    color: "#174c8f",
+    color: "#1cb89a",
   },
   actionButtonDisabled: {
     opacity: 0.5,

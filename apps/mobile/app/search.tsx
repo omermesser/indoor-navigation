@@ -99,16 +99,16 @@ export default function SearchScreen() {
           {isStartMode ? "Choose a starting point" : "Search"}
         </Text>
         <Pressable hitSlop={8} onPress={() => router.back()}>
-          <IconSymbol name="map" size={24} color="#174c8f" />
+          <IconSymbol name="map" size={24} color="#1cb89a" />
         </Pressable>
       </View>
 
       <View style={styles.searchBarContainer}>
-        <IconSymbol name="magnifyingglass" size={18} color="#9aaec4" />
+        <IconSymbol name="magnifyingglass" size={18} color="#74b5a5" />
         <TextInput
           style={styles.searchInput}
           placeholder={isStartMode ? "Search starting point" : "Search"}
-          placeholderTextColor="#9aaec4"
+          placeholderTextColor="#74b5a5"
           autoFocus
           value={query}
           onChangeText={setQuery}
@@ -210,7 +210,7 @@ export default function SearchScreen() {
           {isIdle && activeFilter && (
             <View style={styles.listContainer}>
               {tagStatus === "loading" ? (
-                <ActivityIndicator size="small" color="#174c8f" style={styles.loader} />
+                <ActivityIndicator size="small" color="#1cb89a" style={styles.loader} />
               ) : (
                 <FlatList
                   data={tagResults}
@@ -252,7 +252,7 @@ export default function SearchScreen() {
           )}
 
           {!isIdle && status === "loading" && (
-            <ActivityIndicator size="small" color="#174c8f" style={styles.loader} />
+            <ActivityIndicator size="small" color="#1cb89a" style={styles.loader} />
           )}
 
           {!isIdle && (status === "success" || status === "error") && (
@@ -305,14 +305,11 @@ function ResultRow({
         </Text>
       </View>
       <Pressable hitSlop={8} onPress={onToggleFavorite}>
-        {isFavorite ? (
-          <Image
-            source={require("@/assets/images/favorites-icon.png")}
-            style={styles.rowStarIcon}
-          />
-        ) : (
-          <IconSymbol name="star" size={20} color="#9aaec4" />
-        )}
+        <IconSymbol
+          name={isFavorite ? "star.fill" : "star"}
+          size={20}
+          color={isFavorite ? "#FFD000" : "#74b5a5"}
+        />
       </Pressable>
     </Pressable>
   );
@@ -321,7 +318,7 @@ function ResultRow({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: "#f7fafc",
+    backgroundColor: "#f2faf8",
     paddingHorizontal: 16,
   },
   topRow: {
@@ -333,7 +330,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#15273d",
+    color: "#0a3d30",
   },
   searchBarContainer: {
     flexDirection: "row",
@@ -352,7 +349,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 16,
-    color: "#15273d",
+    color: "#0a3d30",
   },
   tabRow: {
     flexDirection: "row",
@@ -366,10 +363,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 7,
     borderRadius: 20,
-    backgroundColor: "#eaf0f8",
+    backgroundColor: "#e0f7f2",
   },
   tabActive: {
-    backgroundColor: "#174c8f",
+    backgroundColor: "#1cb89a",
   },
   tabActiveFavorites: {
     backgroundColor: "#FFD000",
@@ -383,7 +380,7 @@ const styles = StyleSheet.create({
     color: "#ffffff",
   },
   tabTextActiveFavorites: {
-    color: "#15273d",
+    color: "#0a3d30",
   },
   filterScroll: {
     marginTop: 12,
@@ -414,11 +411,6 @@ const styles = StyleSheet.create({
   tabStarIconInactive: {
     opacity: 0.65,
   },
-  rowStarIcon: {
-    width: 20,
-    height: 20,
-    resizeMode: "contain",
-  },
   filterLabel: {
     fontSize: 13,
     fontWeight: "600",
@@ -433,7 +425,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#9aaec4",
+    color: "#74b5a5",
     textTransform: "uppercase",
     letterSpacing: 0.6,
     marginBottom: 4,
@@ -455,7 +447,7 @@ const styles = StyleSheet.create({
   resultName: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#15273d",
+    color: "#0a3d30",
   },
   resultMeta: {
     fontSize: 13,
@@ -465,13 +457,13 @@ const styles = StyleSheet.create({
   emptyText: {
     marginTop: 24,
     textAlign: "center",
-    color: "#9aaec4",
+    color: "#74b5a5",
     fontSize: 15,
   },
   hintText: {
     marginTop: 16,
     textAlign: "center",
-    color: "#9aaec4",
+    color: "#74b5a5",
     fontSize: 14,
   },
 });
