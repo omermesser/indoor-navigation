@@ -16,6 +16,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import type { SearchResult } from "@indoor/map-types";
 
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { HamburgerMenu } from "@/src/components/HamburgerMenu";
 import { useSearch } from "@/src/hooks/use-search";
 import { useTagResults } from "@/src/hooks/use-tag-results";
 import { useRecentSearches } from "@/src/hooks/use-recent-searches";
@@ -98,9 +99,7 @@ export default function SearchScreen() {
         <Text style={styles.title}>
           {isStartMode ? "Choose a starting point" : "Search"}
         </Text>
-        <Pressable hitSlop={8} onPress={() => router.back()}>
-          <IconSymbol name="map" size={24} color="#1cb89a" />
-        </Pressable>
+        <HamburgerMenu />
       </View>
 
       <View style={styles.searchBarContainer}>

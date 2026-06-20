@@ -1,8 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
-  Animated,
   Image,
   Modal,
   Pressable,
@@ -20,6 +18,7 @@ import SkiaMapCanvas from "@/src/components/map/skia-map-canvas";
 import { StaleDataBadge } from "@/src/components/StaleDataBadge";
 import { useMapBootstrap } from "@/src/hooks/use-map-bootstrap";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { HamburgerMenu } from "@/src/components/HamburgerMenu";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
 import { findRoute, computeInstructions } from "@indoor/algorithms";
 import type { RouteInstruction } from "@indoor/algorithms";
@@ -165,8 +164,6 @@ export default function HomeScreen() {
   const { place, setPlace, start, setStart } = useSelectedPlace();
   const [showRoute, setShowRoute] = useState(true);
   const [floorPickerVisible, setFloorPickerVisible] = useState(false);
-  const [menuVisible, setMenuVisible] = useState(false);
-  const menuAnim = useRef(new Animated.Value(0)).current;
   const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
   const [baseScale, setBaseScale] = useState(1); // initial fit scale (label/marker sizing)
 
@@ -555,17 +552,6 @@ export default function HomeScreen() {
 
   const handleRelocateWithQr = () => router.push("/scan");
 
-  const openMenu = () => {
-    setMenuVisible(true);
-    Animated.spring(menuAnim, { toValue: 1, useNativeDriver: true }).start();
-  };
-
-  const closeMenu = () => {
-    Animated.timing(menuAnim, { toValue: 0, duration: 200, useNativeDriver: true }).start(() =>
-      setMenuVisible(false),
-    );
-  };
-
   const handleNextStep = () => {
     const completed = navSteps[stepIndex];
     setStepIndex((i) => i + 1);
@@ -615,9 +601,7 @@ export default function HomeScreen() {
             >
               <IconSymbol name="qrcode.viewfinder" size={22} color="#0a3d30" />
             </Pressable>
-            <Pressable style={styles.searchButton} onPress={openMenu}>
-              <IconSymbol name="line.3.horizontal" size={22} color="#0a3d30" />
-            </Pressable>
+            <HamburgerMenu />
           </View>
         </View>
 
@@ -825,75 +809,6 @@ export default function HomeScreen() {
         </Pressable>
       </Modal>
 
-      <Modal
-        visible={menuVisible}
-        transparent
-        animationType="none"
-        onRequestClose={closeMenu}
-      >
-        <Pressable style={styles.menuBackdrop} onPress={closeMenu}>
-          <Animated.View
-            style={[
-              styles.menuDrawer,
-              {
-                transform: [
-                  {
-                    translateX: menuAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [width * 0.72, 0],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            <View style={styles.menuLogoSection}>
-              <View style={styles.menuLogoClip}>
-                <Image
-                  source={require("../../assets/images/official-icon.png")}
-                  style={styles.menuLogoImage}
-                />
-              </View>
-              <Text style={styles.menuLogoTagline}>Never get lost again.</Text>
-            </View>
-
-            <View style={styles.menuDivider} />
-
-            <Pressable
-              style={styles.menuItem}
-              onPress={() => {
-                closeMenu();
-                setTimeout(() => router.push("/search"), 220);
-              }}
-            >
-              <IconSymbol name="magnifyingglass" size={22} color="#0a3d30" />
-              <Text style={styles.menuItemText}>Search</Text>
-            </Pressable>
-
-            <View style={styles.menuDivider} />
-
-            <Pressable
-              style={styles.menuItem}
-              onPress={closeMenu}
-            >
-              <IconSymbol name="map" size={22} color="#0a3d30" />
-              <Text style={styles.menuItemText}>Map</Text>
-            </Pressable>
-
-            <View style={styles.menuDivider} />
-
-            <Pressable
-              style={[styles.menuItem, styles.menuItemDisabled]}
-              onPress={() =>
-                Alert.alert("Coming Soon", "Settings will be available in a future update.")
-              }
-            >
-              <IconSymbol name="gearshape" size={22} color="#94a3b8" />
-              <Text style={[styles.menuItemText, styles.menuItemTextDisabled]}>Settings</Text>
-            </Pressable>
-          </Animated.View>
-        </Pressable>
-      </Modal>
     </View>
   );
 }
@@ -1148,63 +1063,5 @@ const styles = StyleSheet.create({
   },
   floorPickerItemTextActive: {
     color: "#1cb89a",
-  },
-  menuBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.35)",
-    flexDirection: "row",
-    justifyContent: "flex-end",
-  },
-  menuDrawer: {
-    width: "72%",
-    backgroundColor: "#ffffff",
-    borderLeftWidth: 1,
-    borderLeftColor: "#e2e8e0",
-    paddingTop: 56,
-    paddingHorizontal: 16,
-  },
-  menuLogoSection: {
-    paddingVertical: 20,
-    paddingHorizontal: 8,
-    alignItems: "center",
-  },
-  menuLogoClip: {
-    width: 72,
-    height: 72,
-    overflow: "hidden",
-    marginBottom: 6,
-  },
-  menuLogoImage: {
-    width: 230,
-    height: 72,
-  },
-  menuLogoTagline: {
-    fontSize: 13,
-    color: "#74b5a5",
-    fontWeight: "500",
-    textAlign: "center",
-  },
-  menuDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: "#d1e8d9",
-    marginHorizontal: 8,
-  },
-  menuItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-  },
-  menuItemDisabled: {
-    opacity: 0.45,
-  },
-  menuItemText: {
-    fontSize: 17,
-    fontWeight: "600",
-    color: "#0a3d30",
-  },
-  menuItemTextDisabled: {
-    color: "#64748b",
   },
 });
