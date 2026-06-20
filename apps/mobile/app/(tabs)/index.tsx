@@ -166,6 +166,7 @@ export default function HomeScreen() {
   const [floorPickerVisible, setFloorPickerVisible] = useState(false);
   const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
   const [baseScale, setBaseScale] = useState(1); // initial fit scale (label/marker sizing)
+  const [navPanelOpen, setNavPanelOpen] = useState(false);
 
   // Transform shared values (read/written on the UI thread by gestures).
   const scale = useSharedValue(1);
@@ -279,6 +280,11 @@ export default function HomeScreen() {
     if (targetFloor && floor?.id !== target.floorId) selectFloor(targetFloor);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start, place]);
+
+  // Auto-open the nav panel whenever a start or destination is set.
+  useEffect(() => {
+    if (place || start) setNavPanelOpen(true);
+  }, [place, start]);
 
   // Once the relevant floor is loaded, show the destination pin and frame the
   // most recent selection (destination preferred, else start) in the viewport.
@@ -548,6 +554,8 @@ export default function HomeScreen() {
     setPinPlace(null);
     setNavSteps([]);
     setStepIndex(0);
+    setNavPanelOpen(false);
+    resetView();
   };
 
   const handleRelocateWithQr = () => router.push("/scan");
@@ -563,6 +571,27 @@ export default function HomeScreen() {
       completed.toFloorId
     ) {
       const targetFloor = floors.find((f) => f.id === completed.toFloorId);
+      if (targetFloor) selectFloor(targetFloor);
+    }
+  };
+
+  const handlePrevStep = () => {
+    const prevIndex = stepIndex - 1;
+    setStepIndex(prevIndex);
+    const prevStep = navSteps[prevIndex];
+    if (
+      prevStep &&
+      (prevStep.action === "take-stairs" ||
+        prevStep.action === "take-elevator" ||
+        prevStep.action === "take-escalator") &&
+      prevStep.toFloorId
+    ) {
+      // Returning to the floor before the transition: find the floor we came from
+      const originFloorId = navSteps[prevIndex - 1]
+        ? undefined
+        : prevStep.toFloorId;
+      const targetId = originFloorId ?? floors.find((f) => f.id !== prevStep.toFloorId)?.id;
+      const targetFloor = floors.find((f) => f.id === targetId);
       if (targetFloor) selectFloor(targetFloor);
     }
   };
@@ -596,16 +625,19 @@ export default function HomeScreen() {
           <View style={styles.topRowActions}>
             <Pressable
               style={styles.searchButton}
-              onPress={() => router.push("/scan")}
-              accessibilityLabel="Scan a QR code to set your location"
+              onPress={() => setNavPanelOpen((v) => !v)}
+              accessibilityLabel="Open navigation panel"
             >
-              <IconSymbol name="qrcode.viewfinder" size={22} color="#0a3d30" />
+              <Image
+                source={require("../../assets/images/navigate-icon.png")}
+                style={[styles.navigateIcon, navPanelOpen && styles.navigateIconActive]}
+              />
             </Pressable>
             <HamburgerMenu />
           </View>
         </View>
 
-        {currentInstruction === null ? (
+        {navPanelOpen && currentInstruction === null ? (
           <View style={styles.navBar}>
             <View style={styles.navRows}>
               <Pressable
@@ -621,6 +653,9 @@ export default function HomeScreen() {
                 >
                   {start?.name ?? "Choose starting point"}
                 </Text>
+                <Pressable hitSlop={8} onPress={() => router.push("/scan")}>
+                  <IconSymbol name="qrcode.viewfinder" size={19} color="#74b5a5" />
+                </Pressable>
               </Pressable>
               <View style={styles.navDivider} />
               <Pressable
@@ -763,8 +798,10 @@ export default function HomeScreen() {
             destinationName={place.name}
             showRoute={showRoute}
             hasNextStep={stepIndex < navSteps.length - 1}
+            hasPrevStep={stepIndex > 0}
             onToggleRoute={() => setShowRoute((prev) => !prev)}
             onNextStep={handleNextStep}
+            onPrevStep={handlePrevStep}
             onQrScan={handleRelocateWithQr}
             onCancel={clearNavigation}
           />
@@ -1001,6 +1038,14 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
+  },
+  navigateIcon: {
+    width: 24,
+    height: 24,
+    resizeMode: "contain",
+  },
+  navigateIconActive: {
+    tintColor: "#1cb89a",
   },
   rotateResetIcon: {
     width: 22,
