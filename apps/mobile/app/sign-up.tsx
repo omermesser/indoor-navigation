@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Animated,
   ActivityIndicator,
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -16,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { registerUser } from "@/src/api/maps-client";
+import { useAuth } from "@/src/context/auth-context";
 
 function validateEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -24,6 +26,7 @@ function validateEmail(email: string) {
 export default function SignUpScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { login } = useAuth();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -127,7 +130,8 @@ export default function SignUpScreen() {
 
     setLoading(true);
     try {
-      await registerUser({ fullName: fullName.trim(), email: email.trim(), password });
+      const response = await registerUser({ fullName: fullName.trim(), email: email.trim(), password });
+      login(response.user);
       router.replace("/(tabs)");
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
@@ -151,7 +155,7 @@ export default function SignUpScreen() {
 
   function iconColor(focused: boolean, error: string) {
     if (error) return "#c0392b";
-    if (focused) return "#174c8f";
+    if (focused) return "#1cb89a";
     return "#b0bec5";
   }
 
@@ -174,11 +178,11 @@ export default function SignUpScreen() {
       >
         {/* Brand */}
         <View style={styles.brand}>
-          <View style={styles.logoCircle}>
-            <Ionicons name="navigate" size={28} color="#ffffff" />
-          </View>
-          <Text style={styles.appName}>Indoor Navigation</Text>
-          <Text style={styles.appTagline}>Start navigate indoor in a click</Text>
+          <Image
+            source={require("@/assets/images/official-icon.png")}
+            style={styles.logoImage}
+          />
+          <Text style={styles.appTagline}>Start navigating indoors in a click.</Text>
         </View>
 
         {/* Full Name */}
@@ -379,30 +383,15 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     marginTop: 4,
   },
-  logoCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: "#174c8f",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 10,
-    shadowColor: "#174c8f",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  appName: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: "#15273d",
-    letterSpacing: -0.3,
-    marginBottom: 3,
+  logoImage: {
+    width: 220,
+    height: 82,
+    resizeMode: "contain",
+    marginBottom: 8,
   },
   appTagline: {
     fontSize: 13,
-    color: "#9aaec4",
+    color: "#74b5a5",
     fontWeight: "400",
   },
   fieldGroup: {
@@ -427,7 +416,7 @@ const styles = StyleSheet.create({
     gap: 9,
   },
   inputWrapperFocused: {
-    borderColor: "#174c8f",
+    borderColor: "#1cb89a",
     backgroundColor: "#f0f5ff",
   },
   inputWrapperError: {
@@ -437,7 +426,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 14,
-    color: "#15273d",
+    color: "#0a3d30",
     padding: 0,
   },
   errorSlot: {
@@ -483,8 +472,8 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   checkboxChecked: {
-    backgroundColor: "#174c8f",
-    borderColor: "#174c8f",
+    backgroundColor: "#1cb89a",
+    borderColor: "#1cb89a",
   },
   checkboxError: {
     borderColor: "#c0392b",
@@ -497,7 +486,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   checkboxLink: {
-    color: "#174c8f",
+    color: "#1cb89a",
     fontWeight: "600",
   },
   errorBanner: {
@@ -519,14 +508,14 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   signUpButton: {
-    backgroundColor: "#174c8f",
+    backgroundColor: "#1cb89a",
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: "center",
     justifyContent: "center",
     flexDirection: "row",
     gap: 8,
-    shadowColor: "#174c8f",
+    shadowColor: "#1cb89a",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
@@ -552,7 +541,7 @@ const styles = StyleSheet.create({
     color: "#9aaec4",
   },
   signInButtonLink: {
-    color: "#174c8f",
+    color: "#1cb89a",
     fontWeight: "700",
   },
 });
