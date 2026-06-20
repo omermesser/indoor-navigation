@@ -157,22 +157,32 @@ export const getFloorMap = async (
 };
 
 export const searchPlaces = async (
-  req: Request<{}, {}, {}, { q?: string }>,
+  req: Request<{}, {}, {}, { q?: string; tag?: string }>,
   res: Response<SearchResponse>,
 ) => {
   const q = ((req.query as { q?: string }).q ?? "").trim();
-  if (!q) {
+  const tag = ((req.query as { tag?: string }).tag ?? "").trim();
+
+  if (!q && !tag) {
     res.json({ results: [] });
     return;
   }
 
-  const wordPrefixRegex = new RegExp(`\\b${escapeRegex(q)}`, "i");
-  const keywordPrefixRegex = new RegExp(`^${escapeRegex(q)}`, "i");
+  const roomFilter = q
+    ? { name: new RegExp(`\\b${escapeRegex(q)}`, "i") }
+    : { tags: tag };
+
+  const wordPrefixRegex = q ? new RegExp(`\\b${escapeRegex(q)}`, "i") : null;
+  const keywordPrefixRegex = q ? new RegExp(`^${escapeRegex(q)}`, "i") : null;
+
+  const poiMatchStage = q
+    ? { $or: [{ label: wordPrefixRegex }, { keywords: keywordPrefixRegex }] }
+    : { tags: tag };
 
   const [matchingRooms, matchingPois] = await Promise.all([
-    RoomModel.find({ name: wordPrefixRegex }),
+    RoomModel.find(roomFilter),
     PoiModel.aggregate<{ id: string; label: string; floorId: string; nodeIdStr?: string; tags?: string[] }>([
-      { $match: { $or: [{ label: wordPrefixRegex }, { keywords: keywordPrefixRegex }] } },
+      { $match: poiMatchStage },
       {
         $lookup: {
           from: "nodes",

@@ -16,6 +16,7 @@ import type { SearchResult } from "@indoor/map-types";
 
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useSearch } from "@/src/hooks/use-search";
+import { useTagResults } from "@/src/hooks/use-tag-results";
 import { useRecentSearches } from "@/src/hooks/use-recent-searches";
 import { useFavorites } from "@/src/hooks/use-favorites";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
@@ -46,13 +47,15 @@ export default function SearchScreen() {
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<Tab>("all");
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
+
+  const isIdle = query.trim().length < 2;
+
   const { results, status } = useSearch(query);
+  const { tagResults, tagStatus } = useTagResults(isIdle ? activeFilter : null);
   const { recents, addRecent } = useRecentSearches();
   const { favorites, isFavorite, toggleFavorite } = useFavorites();
 
   const { setPlace, setStart } = useSelectedPlace();
-
-  const isIdle = query.trim().length < 2;
 
   function handleSelect(item: SearchResult) {
     addRecent(item);
@@ -203,11 +206,36 @@ export default function SearchScreen() {
             <Text style={styles.hintText}>Type at least 2 characters to search</Text>
           )}
 
-          {isIdle && recents.length > 0 && (
+          {isIdle && activeFilter && (
+            <View style={styles.listContainer}>
+              {tagStatus === "loading" ? (
+                <ActivityIndicator size="small" color="#174c8f" style={styles.loader} />
+              ) : (
+                <FlatList
+                  data={tagResults}
+                  keyboardShouldPersistTaps="handled"
+                  keyExtractor={(item) => `tag:${item.kind}:${item.id}`}
+                  renderItem={({ item }) => (
+                    <ResultRow
+                      item={item}
+                      onPress={() => handleSelect(item)}
+                      isFavorite={isFavorite(item)}
+                      onToggleFavorite={() => toggleFavorite(item)}
+                    />
+                  )}
+                  ListEmptyComponent={
+                    <Text style={styles.emptyText}>No places found</Text>
+                  }
+                />
+              )}
+            </View>
+          )}
+
+          {isIdle && !activeFilter && recents.length > 0 && (
             <View style={styles.listContainer}>
               <Text style={styles.sectionLabel}>Recents</Text>
               <FlatList
-                data={applyFilter(recents)}
+                data={recents}
                 keyboardShouldPersistTaps="handled"
                 keyExtractor={(item) => `recent:${item.kind}:${item.id}`}
                 renderItem={({ item }) => (
@@ -218,9 +246,6 @@ export default function SearchScreen() {
                     onToggleFavorite={() => toggleFavorite(item)}
                   />
                 )}
-                ListEmptyComponent={
-                  <Text style={styles.emptyText}>No recents match this filter</Text>
-                }
               />
             </View>
           )}
