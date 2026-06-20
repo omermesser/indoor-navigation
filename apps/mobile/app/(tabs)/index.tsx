@@ -19,8 +19,10 @@ import { StaleDataBadge } from "@/src/components/StaleDataBadge";
 import { useMapBootstrap } from "@/src/hooks/use-map-bootstrap";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
-import { findRoute } from "@indoor/algorithms";
+import { findRoute, computeInstructions } from "@indoor/algorithms";
+import type { RouteInstruction } from "@indoor/algorithms";
 import type { FloorMap } from "@indoor/map-types";
+import InstructionBanner from "@/src/components/navigation/instruction-banner";
 
 const ACTIVE_ZOOM_BUTTON_COLOR = "#174c8f";
 const DISABLED_ZOOM_BUTTON_COLOR = "#9aaec4";
@@ -410,6 +412,22 @@ export default function HomeScreen() {
   const [computedRoute, setComputedRoute] =
     useState<ReturnType<typeof findRoute>>(null);
   const [isRouting, setIsRouting] = useState(false);
+  const [navSteps, setNavSteps] = useState<RouteInstruction[]>([]);
+  const [stepIndex, setStepIndex] = useState(0);
+
+  const currentInstruction = navSteps[stepIndex] ?? null;
+
+  useEffect(() => {
+    if (!computedRoute || graph.nodes.length === 0) {
+      setNavSteps([]);
+      setStepIndex(0);
+      return;
+    }
+    const mpp = floorMap?.metersPerPixel ?? 1;
+    const steps = computeInstructions(computedRoute, graph.nodes, mpp, floorNameById, floorLevelById);
+    setNavSteps(steps);
+    setStepIndex(0);
+  }, [computedRoute, graph.nodes, floorMap?.metersPerPixel]);
 
   useEffect(() => {
     // findRoute accepts a node id or a room id (rooms resolve to entryNodeIds).
@@ -492,6 +510,11 @@ export default function HomeScreen() {
     () => new Map(floors.map((f) => [f.id, f.name])),
     [floors],
   );
+
+  const floorLevelById = useMemo(
+    () => new Map(floors.map((f) => [f.id, f.level])),
+    [floors],
+  );
   const isMultiFloor = segments.length > 1;
   const routeSequenceText = segments
     .map((s) => floorNameById.get(s.floorId) ?? s.floorId)
@@ -522,6 +545,25 @@ export default function HomeScreen() {
     setStart(null);
     setPlace(null);
     setPinPlace(null);
+    setNavSteps([]);
+    setStepIndex(0);
+  };
+
+  const handleRelocateWithQr = () => router.push("/scan");
+
+  const handleNextStep = () => {
+    const completed = navSteps[stepIndex];
+    setStepIndex((i) => i + 1);
+    if (
+      completed &&
+      (completed.action === "take-stairs" ||
+        completed.action === "take-elevator" ||
+        completed.action === "take-escalator") &&
+      completed.toFloorId
+    ) {
+      const targetFloor = floors.find((f) => f.id === completed.toFloorId);
+      if (targetFloor) selectFloor(targetFloor);
+    }
   };
 
   return (
@@ -537,20 +579,6 @@ export default function HomeScreen() {
     >
       <View style={styles.controlsSection}>
         <View style={styles.controlsTopRow}>
-          <Pressable
-            style={[
-              styles.zoomResetButton,
-              {
-                backgroundColor: showRoute
-                  ? ACTIVE_ZOOM_BUTTON_COLOR
-                  : DISABLED_ZOOM_BUTTON_COLOR,
-              },
-            ]}
-            onPress={() => setShowRoute((prev) => !prev)}
-          >
-            <Text style={styles.zoomResetButtonText}>{showRoute ? "Hide Route" : "Show Route"}</Text>
-          </Pressable>
-
           <Pressable
             style={styles.floorIndicator}
             onPress={() => setFloorPickerVisible(true)}
@@ -585,55 +613,46 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        <View style={styles.navBar}>
-          <View style={styles.navRows}>
-            <Pressable
-              style={styles.navRow}
-              onPress={() =>
-                router.push({ pathname: "/search", params: { mode: "start" } })
-              }
-            >
-              <Text style={styles.navLabel}>From</Text>
-              <Text
-                style={[styles.navValue, !start && styles.navValuePlaceholder]}
-                numberOfLines={1}
+        {currentInstruction === null ? (
+          <View style={styles.navBar}>
+            <View style={styles.navRows}>
+              <Pressable
+                style={styles.navRow}
+                onPress={() =>
+                  router.push({ pathname: "/search", params: { mode: "start" } })
+                }
               >
-                {start?.name ?? "Choose starting point"}
-              </Text>
-            </Pressable>
-            <View style={styles.navDivider} />
-            <Pressable
-              style={styles.navRow}
-              onPress={() => router.push("/search")}
-            >
-              <Text style={styles.navLabel}>To</Text>
-              <Text
-                style={[styles.navValue, !place && styles.navValuePlaceholder]}
-                numberOfLines={1}
+                <Text style={styles.navLabel}>From</Text>
+                <Text
+                  style={[styles.navValue, !start && styles.navValuePlaceholder]}
+                  numberOfLines={1}
+                >
+                  {start?.name ?? "Choose starting point"}
+                </Text>
+              </Pressable>
+              <View style={styles.navDivider} />
+              <Pressable
+                style={styles.navRow}
+                onPress={() => router.push("/search")}
               >
-                {place?.name ?? "Choose destination"}
-              </Text>
-            </Pressable>
-          </View>
-          {(start || place) && (
-            <Pressable
-              style={styles.navClearButton}
-              hitSlop={8}
-              onPress={clearNavigation}
-            >
-              <Text style={styles.navClearText}>✕</Text>
-            </Pressable>
-          )}
-        </View>
-
-        {isMultiFloor && computedRoute ? (
-          <View style={styles.navHint}>
-            <Text style={styles.navHintText}>
-              Route crosses {segments.length} floors: {routeSequenceText}
-              {currentSegment?.toFloorId
-                ? ` · take the ${currentSegment.portalKind} to ${floorNameById.get(currentSegment.toFloorId)}`
-                : ""}
-            </Text>
+                <Text style={styles.navLabel}>To</Text>
+                <Text
+                  style={[styles.navValue, !place && styles.navValuePlaceholder]}
+                  numberOfLines={1}
+                >
+                  {place?.name ?? "Choose destination"}
+                </Text>
+              </Pressable>
+            </View>
+            {(start || place) && (
+              <Pressable
+                style={styles.navClearButton}
+                hitSlop={8}
+                onPress={clearNavigation}
+              >
+                <Text style={styles.navClearText}>✕</Text>
+              </Pressable>
+            )}
           </View>
         ) : null}
 
@@ -736,6 +755,29 @@ export default function HomeScreen() {
           </View>
         </GestureDetector>
       </View>
+
+      {currentInstruction !== null && start && place ? (
+        <View
+          style={[
+            styles.navigationCardWrapper,
+            { bottom: insets.bottom },
+          ]}
+        >
+          <InstructionBanner
+            instruction={currentInstruction}
+            allSteps={navSteps}
+            currentStepIndex={stepIndex}
+            startName={start.name}
+            destinationName={place.name}
+            showRoute={showRoute}
+            hasNextStep={stepIndex < navSteps.length - 1}
+            onToggleRoute={() => setShowRoute((prev) => !prev)}
+            onNextStep={handleNextStep}
+            onQrScan={handleRelocateWithQr}
+            onCancel={clearNavigation}
+          />
+        </View>
+      ) : null}
 
       <Modal
         visible={floorPickerVisible}
@@ -989,6 +1031,12 @@ const styles = StyleSheet.create({
   floorIndicatorChevron: {
     color: "#ffffff",
     fontSize: 10,
+  },
+  navigationCardWrapper: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    zIndex: 10,
   },
   modalBackdrop: {
     flex: 1,
