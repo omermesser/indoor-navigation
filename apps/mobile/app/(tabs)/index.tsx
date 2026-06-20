@@ -20,6 +20,7 @@ import { useMapBootstrap } from "@/src/hooks/use-map-bootstrap";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { HamburgerMenu } from "@/src/components/HamburgerMenu";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
+import { usePreferences } from "@/src/hooks/use-preferences";
 import { findRoute, computeInstructions } from "@indoor/algorithms";
 import type { RouteInstruction } from "@indoor/algorithms";
 import type { FloorMap } from "@indoor/map-types";
@@ -162,6 +163,7 @@ export default function HomeScreen() {
     selectFloor,
   } = useMapBootstrap();
   const { place, setPlace, start, setStart } = useSelectedPlace();
+  const { prefs } = usePreferences();
   const [showRoute, setShowRoute] = useState(true);
   const [floorPickerVisible, setFloorPickerVisible] = useState(false);
   const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
@@ -424,6 +426,20 @@ export default function HomeScreen() {
 
   const currentInstruction = navSteps[stepIndex] ?? null;
 
+  const nodeFloorById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const node of graph.nodes) map.set(node.id, node.floorId);
+    return map;
+  }, [graph.nodes]);
+
+  const portalKindById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const node of graph.nodes) {
+      if (node.kind === "portal") map.set(node.id, node.data.portalKind);
+    }
+    return map;
+  }, [graph.nodes]);
+
   useEffect(() => {
     if (!computedRoute || graph.nodes.length === 0) {
       setNavSteps([]);
@@ -456,27 +472,24 @@ export default function HomeScreen() {
     }
 
     setIsRouting(true);
+
+    const weightedEdges = graph.edges.map((edge) => {
+      const kind = portalKindById.get(edge.fromNodeId) ?? portalKindById.get(edge.toNodeId);
+      if (!kind) return edge;
+      const isStairs = kind === "stairs";
+      const isElevatorLike = kind === "elevator" || kind === "escalator";
+      let mult = 1;
+      if (prefs.mobilityMode === "prefer_elevators" && isStairs)   mult = 100;
+      if (prefs.mobilityMode === "elevators_only"   && isStairs)   mult = 1e9;
+      if (prefs.mobilityMode === "prefer_stairs"    && isElevatorLike) mult = 100;
+      return mult === 1 ? edge : { ...edge, distanceMeters: edge.distanceMeters * mult };
+    });
+
     setComputedRoute(
-      findRoute(graph.nodes, graph.edges, graph.rooms, fromId, toId),
+      findRoute(graph.nodes, weightedEdges, graph.rooms, fromId, toId),
     );
     setIsRouting(false);
-  }, [graph, start, place]);
-
-  // Group the (possibly cross-floor) route into per-floor segments. The last node
-  // of each non-final segment is the portal taken to reach the next floor.
-  const nodeFloorById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const node of graph.nodes) map.set(node.id, node.floorId);
-    return map;
-  }, [graph.nodes]);
-
-  const portalKindById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const node of graph.nodes) {
-      if (node.kind === "portal") map.set(node.id, node.data.portalKind);
-    }
-    return map;
-  }, [graph.nodes]);
+  }, [graph, start, place, prefs.mobilityMode, portalKindById]);
 
   const segments = useMemo(() => {
     const ids = computedRoute?.nodeIds ?? [];
