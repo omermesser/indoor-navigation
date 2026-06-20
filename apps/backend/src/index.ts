@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import type { ApiErrorPayload } from "@indoor/map-types";
 
 import { config } from "./config.js";
@@ -15,10 +16,13 @@ const port = config.port;
 
 app.use(
   cors({
+    origin: config.webOrigin,
+    credentials: true,
     maxAge: 86400,
   }),
 );
 app.use(express.json());
+app.use(cookieParser());
 
 // Ensure database connection
 import { connectToDatabase } from "./lib/mongodb.js";

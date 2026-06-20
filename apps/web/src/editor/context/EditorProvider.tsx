@@ -32,6 +32,9 @@ import { EditorContext, type EditorContextType } from "./EditorContext";
 export const EditorProvider = ({ children }: { children: ReactNode }) => {
   const [map, setMap] = useState<FloorMap>(INITIAL_FLOOR_MAP);
   const [floors, setFloors] = useState<Floor[]>([]);
+  // True whenever a map/floor fetch is in flight (initial load, floor switch,
+  // floor create/delete) so the canvas can show a loading state instead of
+  // flashing the placeholder INITIAL_FLOOR_MAP or a stale floor.
   const [isLoading, setIsLoading] = useState(true);
 
   const [activeTool, setActiveToolState] = useState<Tool>("select");

@@ -40,6 +40,11 @@ export interface AuthUser {
 
 export interface AuthResponse {
   user: AuthUser;
+  token: string;
+}
+
+export interface MeResponse {
+  user: AuthUser;
 }
 
 export type SearchResultKind = "room" | "poi";
