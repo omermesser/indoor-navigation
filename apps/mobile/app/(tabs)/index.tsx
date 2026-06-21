@@ -174,6 +174,8 @@ export default function HomeScreen() {
   const floorListAnim = useRef(new Animated.Value(0)).current;
   const floorAutoCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingCenterRef = useRef<{ x: number; y: number } | null>(null);
+  const prevStartRef = useRef<typeof start>(null);
+  const prevPlaceRef = useRef<typeof place>(null);
 
   // Transform shared values (read/written on the UI thread by gestures).
   const scale = useSharedValue(1);
@@ -304,8 +306,15 @@ export default function HomeScreen() {
   }, [place, start]);
 
   // Once the relevant floor is loaded, show the destination pin and frame the
-  // most recent selection (destination preferred, else start) in the viewport.
+  // most recently set endpoint in the viewport.
+  // Rules: start just changed → focus start; place just changed without start → focus place;
+  // place just changed with existing start → focus start; floor changed → focus start > place.
   useEffect(() => {
+    const startChanged = start !== prevStartRef.current;
+    const placeChanged = place !== prevPlaceRef.current;
+    prevStartRef.current = start;
+    prevPlaceRef.current = place;
+
     if (status !== "success" || !floorMap) return;
 
     const placeHere =
@@ -320,12 +329,22 @@ export default function HomeScreen() {
         : null,
     );
 
-    const focus =
-      start && start.floorId === floorMap.floorId
+    let focus: typeof start | typeof place = null;
+    if (startChanged && start && start.floorId === floorMap.floorId) {
+      focus = start;
+    } else if (placeChanged && !start && place && place.floorId === floorMap.floorId) {
+      focus = place;
+    } else if (placeChanged && start && start.floorId === floorMap.floorId) {
+      focus = start;
+    } else if (!startChanged && !placeChanged) {
+      // Floor map changed (floor switch) — use start > place priority
+      focus = start && start.floorId === floorMap.floorId
         ? start
         : place && place.floorId === floorMap.floorId
           ? place
           : null;
+    }
+
     if (focus) {
       const p = placeSourcePoint(focus, floorMap);
       if (p) centerOn(p);
