@@ -70,10 +70,6 @@ export const EditorTopBar = () => {
           alt="Indoor Navigation"
           className="h-7 w-auto object-contain"
         />
-<<<<<<< HEAD
-        <div className="text-lg font-bold tracking-tight text-blue-700">
-          {map.name}
-=======
         <ActionButton
           variant="ghost"
           size="sm"
@@ -85,7 +81,6 @@ export const EditorTopBar = () => {
         </ActionButton>
         <div className="max-w-44 truncate text-lg font-bold tracking-tight text-blue-700" title={building.name}>
           {building.name}
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
         </div>
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-slate-300">/</span>
