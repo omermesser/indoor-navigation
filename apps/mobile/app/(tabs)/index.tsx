@@ -321,10 +321,10 @@ export default function HomeScreen() {
     );
 
     const focus =
-      place && place.floorId === floorMap.floorId
-        ? place
-        : start && start.floorId === floorMap.floorId
-          ? start
+      start && start.floorId === floorMap.floorId
+        ? start
+        : place && place.floorId === floorMap.floorId
+          ? place
           : null;
     if (focus) {
       const p = placeSourcePoint(focus, floorMap);
