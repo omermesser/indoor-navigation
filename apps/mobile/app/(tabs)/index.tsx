@@ -565,18 +565,25 @@ export default function HomeScreen() {
     if (!computedRoute || navSteps.length === 0 || !floorMap) {
       return { userLocationPoint: null, userDirectionAngle: 0 };
     }
-    const current = navSteps[stepIndex];
-    const isFloorTransition =
-      current?.action === "take-stairs" ||
-      current?.action === "take-elevator" ||
-      current?.action === "take-escalator";
+    const prevStep = stepIndex > 0 ? navSteps[stepIndex - 1] : null;
+    const prevWasFloorTransition =
+      prevStep?.action === "take-stairs" ||
+      prevStep?.action === "take-elevator" ||
+      prevStep?.action === "take-escalator";
 
-    // On a floor-transition step, snap icon to the portal node (stairs/elevator entrance).
-    const nodeIndex = isFloorTransition
-      ? (current?.nodeIndex ?? 0)
-      : stepIndex === 0
-        ? 0
-        : (navSteps[stepIndex - 1]?.nodeIndex ?? 0);
+    let nodeIndex: number;
+    if (prevWasFloorTransition && prevStep) {
+      // Just completed a floor transition — find the arrival portal on the new floor.
+      nodeIndex = prevStep.nodeIndex + 1;
+      for (let i = prevStep.nodeIndex + 1; i < computedRoute.nodeIds.length; i++) {
+        if (nodeFloorById.get(computedRoute.nodeIds[i]) === floorMap.floorId) {
+          nodeIndex = i;
+          break;
+        }
+      }
+    } else {
+      nodeIndex = stepIndex === 0 ? 0 : (prevStep?.nodeIndex ?? 0);
+    }
 
     const nodeId = computedRoute.nodeIds[nodeIndex];
     if (!nodeId || nodeFloorById.get(nodeId) !== floorMap.floorId) {
@@ -586,13 +593,11 @@ export default function HomeScreen() {
     if (!position) return { userLocationPoint: null, userDirectionAngle: 0 };
 
     let directionAngle = 0;
-    if (!isFloorTransition) {
-      const nextNodeId = computedRoute.nodeIds[nodeIndex + 1];
-      if (nextNodeId && nodeFloorById.get(nextNodeId) === floorMap.floorId) {
-        const nextPos = floorMap.nodes.find((n) => n.id === nextNodeId)?.position;
-        if (nextPos) {
-          directionAngle = Math.atan2(nextPos.y - position.y, nextPos.x - position.x);
-        }
+    const nextNodeId = computedRoute.nodeIds[nodeIndex + 1];
+    if (nextNodeId && nodeFloorById.get(nextNodeId) === floorMap.floorId) {
+      const nextPos = floorMap.nodes.find((n) => n.id === nextNodeId)?.position;
+      if (nextPos) {
+        directionAngle = Math.atan2(nextPos.y - position.y, nextPos.x - position.x);
       }
     }
 
