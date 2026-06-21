@@ -95,6 +95,7 @@ interface Props {
   onPrevStep: () => void;
   onQrScan: () => void;
   onCancel: () => void;
+  onCenterLocation: () => void;
 }
 
 export default function InstructionBanner({
@@ -111,6 +112,7 @@ export default function InstructionBanner({
   onPrevStep,
   onQrScan,
   onCancel,
+  onCenterLocation,
 }: Props) {
   const [expanded, setExpanded] = useState(false);
 
@@ -150,6 +152,12 @@ export default function InstructionBanner({
             />
           </Pressable>
           <View style={styles.topButtons}>
+            <Pressable style={styles.topIconBtn} onPress={onCenterLocation} hitSlop={8}>
+              <Image
+                source={require("@/assets/images/center-icon.png")}
+                style={styles.topCenterIcon}
+              />
+            </Pressable>
             <Pressable style={styles.topIconBtn} onPress={onToggleRoute} hitSlop={8}>
               <IconSymbol
                 name={showRoute ? "eye" : "eye.slash"}
@@ -326,6 +334,11 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.2)",
     alignItems: "center",
     justifyContent: "center",
+  },
+  topCenterIcon: {
+    width: 18,
+    height: 18,
+    tintColor: "rgba(255,255,255,0.9)",
   },
   topCancelBtn: {
     width: 32,
