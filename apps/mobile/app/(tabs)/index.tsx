@@ -173,6 +173,9 @@ export default function HomeScreen() {
   const [floorPickerExpanded, setFloorPickerExpanded] = useState(false);
   const floorListAnim = useRef(new Animated.Value(0)).current;
   const floorAutoCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingCenterRef = useRef<{ x: number; y: number } | null>(null);
+  const prevStartRef = useRef<typeof start>(null);
+  const prevPlaceRef = useRef<typeof place>(null);
 
   // Transform shared values (read/written on the UI thread by gestures).
   const scale = useSharedValue(1);
@@ -216,14 +219,24 @@ export default function HomeScreen() {
   }, [floorMap]);
 
   // Fit the floor to the viewport (comfort-clamped) on floor / size change.
+  // If a pending center point exists (set by centerOnUserLocation), center on it instead.
   useEffect(() => {
     if (!floorMap || canvasWidth <= 0 || canvasHeight <= 0) return;
     const initial = computeInitialView(floorMap, canvasWidth, canvasHeight);
     setBaseScale(initial.scale);
-    scale.value = initial.scale;
-    angle.value = initial.angle;
-    tx.value = initial.tx;
-    ty.value = initial.ty;
+    const pt = pendingCenterRef.current;
+    if (pt) {
+      pendingCenterRef.current = null;
+      scale.value = initial.scale;
+      angle.value = 0;
+      tx.value = canvasWidth / 2 - initial.scale * pt.x;
+      ty.value = canvasHeight / 2 - initial.scale * pt.y;
+    } else {
+      scale.value = initial.scale;
+      angle.value = initial.angle;
+      tx.value = initial.tx;
+      ty.value = initial.ty;
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [floorMap, canvasWidth, canvasHeight]);
 
@@ -293,8 +306,15 @@ export default function HomeScreen() {
   }, [place, start]);
 
   // Once the relevant floor is loaded, show the destination pin and frame the
-  // most recent selection (destination preferred, else start) in the viewport.
+  // most recently set endpoint in the viewport.
+  // Rules: start just changed → focus start; place just changed without start → focus place;
+  // place just changed with existing start → focus start; floor changed → focus start > place.
   useEffect(() => {
+    const startChanged = start !== prevStartRef.current;
+    const placeChanged = place !== prevPlaceRef.current;
+    prevStartRef.current = start;
+    prevPlaceRef.current = place;
+
     if (status !== "success" || !floorMap) return;
 
     const placeHere =
@@ -309,12 +329,22 @@ export default function HomeScreen() {
         : null,
     );
 
-    const focus =
-      place && place.floorId === floorMap.floorId
-        ? place
-        : start && start.floorId === floorMap.floorId
-          ? start
+    let focus: typeof start | typeof place = null;
+    if (startChanged && start && start.floorId === floorMap.floorId) {
+      focus = start;
+    } else if (placeChanged && !start && place && place.floorId === floorMap.floorId) {
+      focus = place;
+    } else if (placeChanged && start && start.floorId === floorMap.floorId) {
+      focus = start;
+    } else if (!startChanged && !placeChanged) {
+      // Floor map changed (floor switch) — use start > place priority
+      focus = start && start.floorId === floorMap.floorId
+        ? start
+        : place && place.floorId === floorMap.floorId
+          ? place
           : null;
+    }
+
     if (focus) {
       const p = placeSourcePoint(focus, floorMap);
       if (p) centerOn(p);
@@ -561,6 +591,95 @@ export default function HomeScreen() {
       : null;
   }, [start, floorMap]);
 
+  const { userLocationPoint, userDirectionAngle } = useMemo(() => {
+    if (!computedRoute || navSteps.length === 0 || !floorMap) {
+      return { userLocationPoint: null, userDirectionAngle: 0 };
+    }
+    const prevStep = stepIndex > 0 ? navSteps[stepIndex - 1] : null;
+    const prevWasFloorTransition =
+      prevStep?.action === "take-stairs" ||
+      prevStep?.action === "take-elevator" ||
+      prevStep?.action === "take-escalator";
+
+    let nodeIndex: number;
+    if (prevWasFloorTransition && prevStep) {
+      // Just completed a floor transition — find the arrival portal on the new floor.
+      nodeIndex = prevStep.nodeIndex + 1;
+      for (let i = prevStep.nodeIndex + 1; i < computedRoute.nodeIds.length; i++) {
+        if (nodeFloorById.get(computedRoute.nodeIds[i]) === floorMap.floorId) {
+          nodeIndex = i;
+          break;
+        }
+      }
+    } else {
+      nodeIndex = stepIndex === 0 ? 0 : (prevStep?.nodeIndex ?? 0);
+    }
+
+    const nodeId = computedRoute.nodeIds[nodeIndex];
+    if (!nodeId || nodeFloorById.get(nodeId) !== floorMap.floorId) {
+      return { userLocationPoint: null, userDirectionAngle: 0 };
+    }
+    const position = floorMap.nodes.find((n) => n.id === nodeId)?.position ?? null;
+    if (!position) return { userLocationPoint: null, userDirectionAngle: 0 };
+
+    let directionAngle = 0;
+    const nextNodeId = computedRoute.nodeIds[nodeIndex + 1];
+    if (nextNodeId && nodeFloorById.get(nextNodeId) === floorMap.floorId) {
+      const nextPos = floorMap.nodes.find((n) => n.id === nextNodeId)?.position;
+      if (nextPos) {
+        directionAngle = Math.atan2(nextPos.y - position.y, nextPos.x - position.x);
+      }
+    }
+
+    return { userLocationPoint: position, userDirectionAngle: directionAngle };
+  }, [computedRoute, navSteps, stepIndex, floorMap, nodeFloorById]);
+
+  // Floor-independent user location — used by the "center on me" button.
+  const userTrueLocation = useMemo(() => {
+    if (!computedRoute || navSteps.length === 0) return null;
+    const prevStep = stepIndex > 0 ? navSteps[stepIndex - 1] : null;
+    const prevWasFloorTransition =
+      prevStep?.action === "take-stairs" ||
+      prevStep?.action === "take-elevator" ||
+      prevStep?.action === "take-escalator";
+
+    let nodeIndex: number;
+    if (prevWasFloorTransition && prevStep) {
+      const targetFloorId = prevStep.toFloorId;
+      nodeIndex = prevStep.nodeIndex + 1;
+      for (let i = prevStep.nodeIndex + 1; i < computedRoute.nodeIds.length; i++) {
+        if (nodeFloorById.get(computedRoute.nodeIds[i]) === targetFloorId) {
+          nodeIndex = i;
+          break;
+        }
+      }
+    } else {
+      nodeIndex = stepIndex === 0 ? 0 : (prevStep?.nodeIndex ?? 0);
+    }
+
+    const nodeId = computedRoute.nodeIds[nodeIndex];
+    if (!nodeId) return null;
+    const floorId = nodeFloorById.get(nodeId);
+    if (!floorId) return null;
+    const node = graph.nodes.find((n) => n.id === nodeId);
+    if (!node) return null;
+    return { floorId, position: node.position };
+  }, [computedRoute, navSteps, stepIndex, nodeFloorById, graph.nodes]);
+
+  const centerOnUserLocation = () => {
+    if (!userTrueLocation) return;
+    const { floorId, position } = userTrueLocation;
+    if (floorId !== floor?.id) {
+      const targetFloor = floors.find((f) => f.id === floorId);
+      if (targetFloor) {
+        pendingCenterRef.current = position;
+        selectFloor(targetFloor);
+      }
+    } else {
+      centerOn(position);
+    }
+  };
+
   const clearNavigation = () => {
     setStart(null);
     setPlace(null);
@@ -728,7 +847,7 @@ export default function HomeScreen() {
                   }}
                 >
                   <Text style={[styles.floorDropdownPillText, f.id === floor?.id && styles.floorDropdownPillTextActive]}>
-                    {f.name}
+                    {String(f.level)}
                   </Text>
                 </Pressable>
               ))}
@@ -878,6 +997,8 @@ export default function HomeScreen() {
               highlightPortalId={
                 showRoute ? (currentSegment?.portalNodeId ?? null) : null
               }
+              userLocation={userLocationPoint}
+              userDirectionAngle={userDirectionAngle}
             />
           </View>
         </GestureDetector>
@@ -904,6 +1025,7 @@ export default function HomeScreen() {
             onPrevStep={handlePrevStep}
             onQrScan={handleRelocateWithQr}
             onCancel={clearNavigation}
+            onCenterLocation={centerOnUserLocation}
           />
         </View>
       ) : null}
@@ -1147,8 +1269,10 @@ const styles = StyleSheet.create({
   floorDropdownPill: {
     backgroundColor: "#ffffff",
     borderRadius: 24,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    minWidth: 36,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    alignItems: "center",
     borderWidth: 2,
     borderColor: "#1cb89a",
     shadowColor: "#1cb89a",

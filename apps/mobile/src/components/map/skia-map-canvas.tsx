@@ -37,6 +37,10 @@ interface SkiaMapCanvasProps {
   startPin?: PinTarget | null;
   /** Portal node id to highlight as the floor-transition point for this floor. */
   highlightPortalId?: string | null;
+  /** Floor-px position of the user's current location during navigation. */
+  userLocation?: { x: number; y: number } | null;
+  /** Direction the user is heading, as atan2(dy, dx) in floor-px space. 0 = east. */
+  userDirectionAngle?: number;
 }
 
 type Position = { x: number; y: number };
@@ -57,6 +61,7 @@ const ROOM_LABEL_MAX_WIDTH = 132;
 const ROOM_LABEL_MAX_LINES = 3;
 const PORTAL_SIZE = 28;
 const PORTAL_ICON = 18;
+const USER_LOCATION_SIZE = 40;
 
 function buildWrappedLines(
   words: string[],
@@ -125,6 +130,7 @@ function UprightMarker({
   ay,
   width,
   height,
+  directionAngle,
   children,
 }: {
   transform: MapTransform;
@@ -132,6 +138,8 @@ function UprightMarker({
   ay: number;
   width: number;
   height: number;
+  /** atan2(dy,dx) floor-space direction. When set, rotates the child to face that direction. */
+  directionAngle?: number;
   children: ReactNode;
 }) {
   const { scale, angle, tx, ty } = transform;
@@ -140,10 +148,16 @@ function UprightMarker({
     const sin = Math.sin(angle.value);
     const sx = scale.value * (cos * ax - sin * ay) + tx.value;
     const sy = scale.value * (sin * ax + cos * ay) + ty.value;
+    // Icon image points up (−Y). To face atan2-angle α in floor space after map
+    // rotation θ: screen rotation = α + θ + π/2 (the π/2 offsets icon's default up).
+    const rotRad = directionAngle !== undefined
+      ? directionAngle + angle.value + Math.PI / 2
+      : 0;
     return {
       transform: [
         { translateX: sx - width / 2 },
         { translateY: sy - height / 2 },
+        { rotate: `${rotRad}rad` },
       ],
     };
   });
@@ -167,6 +181,8 @@ export default function SkiaMapCanvas({
   pinPlace = null,
   startPin = null,
   highlightPortalId = null,
+  userLocation = null,
+  userDirectionAngle = 0,
 }: SkiaMapCanvasProps) {
   const { scale, angle, tx, ty } = transform;
 
@@ -415,6 +431,23 @@ export default function SkiaMapCanvas({
           </UprightMarker>
         ))}
 
+        {userLocation ? (
+          <UprightMarker
+            transform={transform}
+            ax={userLocation.x}
+            ay={userLocation.y}
+            width={USER_LOCATION_SIZE}
+            height={USER_LOCATION_SIZE}
+            directionAngle={userDirectionAngle}
+          >
+            <Image
+              source={require("../../../assets/images/self-location-icon.png")}
+              resizeMode="contain"
+              style={styles.userLocationIcon}
+            />
+          </UprightMarker>
+        ) : null}
+
         {roomLabels.map((label) => (
           <UprightMarker
             key={label.id}
@@ -480,5 +513,9 @@ const styles = StyleSheet.create({
     width: PORTAL_ICON,
     height: PORTAL_ICON,
     tintColor: "#ffffff",
+  },
+  userLocationIcon: {
+    width: USER_LOCATION_SIZE,
+    height: USER_LOCATION_SIZE,
   },
 });
