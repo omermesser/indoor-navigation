@@ -15,21 +15,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-<<<<<<< HEAD
-import { loginUser } from "@/src/api/maps-client";
-import { useAuth } from "@/src/context/auth-context";
-=======
 import { useAuth } from "@/src/auth/auth-context";
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-<<<<<<< HEAD
-  const { login } = useAuth();
-=======
   const { signIn } = useAuth();
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -67,14 +58,8 @@ export default function LoginScreen() {
 
     setLoading(true);
     try {
-<<<<<<< HEAD
-      const response = await loginUser({ email: email.trim(), password });
-      login(response.user);
-      router.replace("/(tabs)");
-=======
       await signIn(email.trim(), password);
       router.replace("/maps");
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (code === "INVALID_CREDENTIALS") {

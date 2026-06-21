@@ -21,22 +21,13 @@ import { useMapBootstrap } from "@/src/hooks/use-map-bootstrap";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { HamburgerMenu } from "@/src/components/HamburgerMenu";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
-<<<<<<< HEAD
-=======
 import { useSelectedBuilding } from "@/src/context/selected-building-context";
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
 import { usePreferences } from "@/src/hooks/use-preferences";
 import { findRoute, computeInstructions } from "@indoor/algorithms";
 import type { RouteInstruction } from "@indoor/algorithms";
 import type { FloorMap } from "@indoor/map-types";
 import InstructionBanner from "@/src/components/navigation/instruction-banner";
 
-<<<<<<< HEAD
-const ACTIVE_ZOOM_BUTTON_COLOR = "#1cb89a";
-const DISABLED_ZOOM_BUTTON_COLOR = "#74b5a5";
-
-=======
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
 const FIT_PADDING = 18;
 // Comfort band for the initial fit, and the hard zoom limits, in screen px per
 // real-world meter (converted to a scale via metersPerPixel).
@@ -172,11 +163,8 @@ export default function HomeScreen() {
     selectFloor,
   } = useMapBootstrap();
   const { place, setPlace, start, setStart } = useSelectedPlace();
-<<<<<<< HEAD
-=======
   const { selectedBuildingId, hydrated: buildingHydrated } =
     useSelectedBuilding();
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
   const { prefs } = usePreferences();
   const [showRoute, setShowRoute] = useState(true);
   const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
@@ -573,12 +561,42 @@ export default function HomeScreen() {
       : null;
   }, [start, floorMap]);
 
-  const userLocationPoint = useMemo(() => {
-    if (!computedRoute || navSteps.length === 0 || !floorMap) return null;
-    const nodeIndex = stepIndex === 0 ? 0 : (navSteps[stepIndex - 1]?.nodeIndex ?? 0);
+  const { userLocationPoint, userDirectionAngle } = useMemo(() => {
+    if (!computedRoute || navSteps.length === 0 || !floorMap) {
+      return { userLocationPoint: null, userDirectionAngle: 0 };
+    }
+    const current = navSteps[stepIndex];
+    const isFloorTransition =
+      current?.action === "take-stairs" ||
+      current?.action === "take-elevator" ||
+      current?.action === "take-escalator";
+
+    // On a floor-transition step, snap icon to the portal node (stairs/elevator entrance).
+    const nodeIndex = isFloorTransition
+      ? (current?.nodeIndex ?? 0)
+      : stepIndex === 0
+        ? 0
+        : (navSteps[stepIndex - 1]?.nodeIndex ?? 0);
+
     const nodeId = computedRoute.nodeIds[nodeIndex];
-    if (!nodeId || nodeFloorById.get(nodeId) !== floorMap.floorId) return null;
-    return floorMap.nodes.find((n) => n.id === nodeId)?.position ?? null;
+    if (!nodeId || nodeFloorById.get(nodeId) !== floorMap.floorId) {
+      return { userLocationPoint: null, userDirectionAngle: 0 };
+    }
+    const position = floorMap.nodes.find((n) => n.id === nodeId)?.position ?? null;
+    if (!position) return { userLocationPoint: null, userDirectionAngle: 0 };
+
+    let directionAngle = 0;
+    if (!isFloorTransition) {
+      const nextNodeId = computedRoute.nodeIds[nodeIndex + 1];
+      if (nextNodeId && nodeFloorById.get(nextNodeId) === floorMap.floorId) {
+        const nextPos = floorMap.nodes.find((n) => n.id === nextNodeId)?.position;
+        if (nextPos) {
+          directionAngle = Math.atan2(nextPos.y - position.y, nextPos.x - position.x);
+        }
+      }
+    }
+
+    return { userLocationPoint: position, userDirectionAngle: directionAngle };
   }, [computedRoute, navSteps, stepIndex, floorMap, nodeFloorById]);
 
   const clearNavigation = () => {
@@ -647,8 +665,6 @@ export default function HomeScreen() {
     }
   };
 
-<<<<<<< HEAD
-=======
   // Wait for building:last to hydrate before deciding — otherwise a deep-link/
   // anchor entry bounces to /maps before the stored building loads.
   if (!buildingHydrated) {
@@ -663,7 +679,6 @@ export default function HomeScreen() {
     return <Redirect href="/maps" />;
   }
 
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
   return (
     <View
       style={[
@@ -677,16 +692,6 @@ export default function HomeScreen() {
     >
       <View style={styles.controlsSection}>
         <View style={styles.controlsTopRow}>
-<<<<<<< HEAD
-          <Pressable style={styles.floorIndicator} onPress={toggleFloorPicker}>
-            <Text style={styles.floorIndicatorText}>{floor?.name ?? "—"}</Text>
-            <IconSymbol
-              name={floorPickerExpanded ? "chevron.up" : "chevron.down"}
-              size={16}
-              color="#1cb89a"
-            />
-          </Pressable>
-=======
           <View style={styles.topRowLeft}>
             {/* Building name doubles as a "switch map" affordance (back to home). */}
             <Pressable
@@ -698,7 +703,6 @@ export default function HomeScreen() {
                 ‹ {building?.name ?? "Maps"}
               </Text>
             </Pressable>
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
 
             <Pressable style={styles.floorIndicator} onPress={toggleFloorPicker}>
               <Text style={styles.floorIndicatorText}>{floor?.name ?? "—"}</Text>
@@ -913,6 +917,7 @@ export default function HomeScreen() {
                 showRoute ? (currentSegment?.portalNodeId ?? null) : null
               }
               userLocation={userLocationPoint}
+              userDirectionAngle={userDirectionAngle}
             />
           </View>
         </GestureDetector>
@@ -951,15 +956,12 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: "#f2faf8",
-<<<<<<< HEAD
-=======
   },
   bootScreen: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#f7fafc",
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
   },
   mapContainer: {
     flex: 1,
@@ -971,25 +973,6 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderRadius: 14,
     backgroundColor: "#d8f0ea",
-<<<<<<< HEAD
-  },
-  mapHorizontalScroll: {
-    flex: 1,
-  },
-  mapHorizontalContent: {
-    alignItems: "flex-start",
-  },
-  mapScroll: {
-    flex: 1,
-  },
-  mapScrollContent: {
-    alignItems: "flex-start",
-  },
-  rotatedMapFrame: {
-    alignItems: "center",
-    justifyContent: "center",
-=======
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
   },
   controlsSection: {
     gap: 8,

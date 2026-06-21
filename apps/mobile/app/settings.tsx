@@ -14,22 +14,14 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
 import { changePassword } from "@/src/api/maps-client";
-<<<<<<< HEAD
-import { useAuth } from "@/src/context/auth-context";
-=======
 import { useAuth } from "@/src/auth/auth-context";
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
 import { usePreferences, type MobilityMode, type AppTheme } from "@/src/hooks/use-preferences";
 import { HamburgerMenu } from "@/src/components/HamburgerMenu";
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-<<<<<<< HEAD
-  const { user, logout } = useAuth();
-=======
   const { user, signOut } = useAuth();
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
   const { prefs, update } = usePreferences();
 
   return (
@@ -96,13 +88,8 @@ export default function SettingsScreen() {
       {/* Logout */}
       <Pressable
         style={({ pressed }) => [styles.logoutButton, pressed && styles.logoutButtonPressed]}
-<<<<<<< HEAD
-        onPress={() => {
-          logout();
-=======
         onPress={async () => {
           await signOut();
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
           router.replace("/login");
         }}
       >

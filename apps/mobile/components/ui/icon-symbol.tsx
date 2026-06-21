@@ -25,10 +25,7 @@ const MAPPING = {
   'qrcode.viewfinder': 'qr-code-scanner',
   'star': 'star-border',
   'star.fill': 'star',
-<<<<<<< HEAD
-=======
   'person.crop.circle.fill': 'account-circle',
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
   'line.3.horizontal': 'menu',
   'gearshape': 'settings',
   'location.north.fill': 'near-me',

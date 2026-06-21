@@ -80,37 +80,9 @@ async function request<T>(path: string): Promise<T> {
 }
 
 async function put<T>(path: string, body: unknown): Promise<T> {
-<<<<<<< HEAD
-  const response = await fetch(`${baseUrl}${path}`, {
+  const response = await fetchWithTimeout(`${baseUrl}${path}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) {
-    let errorMessage = `Request failed with status ${response.status}`;
-    let errorCode: string | undefined;
-
-    try {
-      const payload = (await response.json()) as ApiErrorPayload;
-      if (payload?.error?.message) errorMessage = payload.error.message;
-      if (payload?.error?.code) errorCode = payload.error.code;
-    } catch {
-      // ignore
-    }
-
-    throw new ApiRequestError(errorMessage, errorCode);
-  }
-
-  return (await response.json()) as T;
-}
-
-async function post<T>(path: string, body: unknown): Promise<T> {
-=======
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
-  const response = await fetch(`${baseUrl}${path}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify(body),
   });
 
@@ -214,10 +186,6 @@ export async function loginUser(req: LoginRequest): Promise<AuthResponse> {
   return post<AuthResponse>("/api/auth/login", req);
 }
 
-<<<<<<< HEAD
-export async function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
-  await put<{ success: boolean }>("/api/auth/password", { userId, currentPassword, newPassword });
-=======
 export async function fetchMe(): Promise<MeResponse> {
   return request<MeResponse>("/api/auth/me");
 }
@@ -232,7 +200,6 @@ export async function changePassword(
     currentPassword,
     newPassword,
   });
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
 }
 
 export function getApiBaseUrl(): string {

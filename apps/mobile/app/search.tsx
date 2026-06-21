@@ -381,7 +381,6 @@ const styles = StyleSheet.create({
   },
   tabActive: {
     backgroundColor: "#1cb89a",
-<<<<<<< HEAD
   },
   tabFavorites: {
     flexDirection: "row",
@@ -391,8 +390,6 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 20,
     backgroundColor: "#FFFBE6",
-=======
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
   },
   tabActiveFavorites: {
     backgroundColor: "#FFD000",
@@ -409,11 +406,7 @@ const styles = StyleSheet.create({
     color: "#FFD000",
   },
   tabTextActiveFavorites: {
-<<<<<<< HEAD
     color: "#ffffff",
-=======
-    color: "#0a3d30",
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
   },
   filterScroll: {
     marginTop: 12,
@@ -436,19 +429,6 @@ const styles = StyleSheet.create({
     height: 18,
     resizeMode: "contain",
   },
-<<<<<<< HEAD
-
-
-=======
-  tabStarIcon: {
-    width: 13,
-    height: 13,
-    resizeMode: "contain",
-  },
-  tabStarIconInactive: {
-    opacity: 0.65,
-  },
->>>>>>> 7f1b88024d23c0c1d832ecc7cfc3af957bc5c02c
   filterLabel: {
     fontSize: 13,
     fontWeight: "600",
