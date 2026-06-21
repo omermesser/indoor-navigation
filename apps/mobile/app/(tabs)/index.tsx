@@ -961,15 +961,15 @@ export default function HomeScreen() {
 
       <View style={styles.mapContainer}>
         <View style={styles.compassOverlay}>
-          <Pressable hitSlop={8} onPress={() => zoomByButton(ZOOM_BUTTON_FACTOR)}>
+          <Pressable style={styles.overlayZoomButton} onPress={() => zoomByButton(ZOOM_BUTTON_FACTOR)}>
             <Text style={styles.overlayZoomText}>+</Text>
           </Pressable>
 
-          <Pressable hitSlop={8} onPress={() => zoomByButton(1 / ZOOM_BUTTON_FACTOR)}>
+          <Pressable style={styles.overlayZoomButton} onPress={() => zoomByButton(1 / ZOOM_BUTTON_FACTOR)}>
             <Text style={styles.overlayZoomText}>−</Text>
           </Pressable>
 
-          <Pressable hitSlop={8} onPress={resetView}>
+          <Pressable style={styles.overlayZoomButton} onPress={resetView}>
             <Image
               source={require("../../assets/images/cardinal-point.png")}
               style={styles.rotateResetIcon}
@@ -1037,13 +1037,13 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: "#f2faf8",
+    backgroundColor: "#f5faf9",
   },
   bootScreen: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#f7fafc",
+    backgroundColor: "#f5faf9",
   },
   mapContainer: {
     flex: 1,
@@ -1178,11 +1178,26 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   overlayZoomText: {
-    fontSize: 26,
-    fontWeight: "300",
-    color: "#0a3d30",
-    lineHeight: 30,
+    fontSize: 22,
+    fontWeight: "500",
+    color: "#1cb89a",
+    lineHeight: 26,
     textAlign: "center",
+  },
+  overlayZoomButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: "rgba(255,255,255,0.95)",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#1cb89a",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: "#d0ede8",
   },
   compassOverlay: {
     position: "absolute",
@@ -1190,7 +1205,12 @@ const styles = StyleSheet.create({
     left: 12,
     zIndex: 10,
     alignItems: "center",
-    gap: 8,
+    gap: 6,
+    backgroundColor: "rgba(245,250,249,0.85)",
+    borderRadius: 14,
+    padding: 6,
+    borderWidth: 1,
+    borderColor: "#d0ede8",
   },
   topRowLeft: {
     flexDirection: "row",
@@ -1199,14 +1219,16 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   mapsButton: {
-    backgroundColor: "#eef3f9",
+    backgroundColor: "#e6f7f3",
     paddingHorizontal: 10,
     paddingVertical: 9,
     borderRadius: 10,
     maxWidth: 130,
+    borderWidth: 1,
+    borderColor: "#c3e8e0",
   },
   mapsButtonText: {
-    color: "#174c8f",
+    color: "#0a6b57",
     fontWeight: "700",
     fontSize: 13,
   },
@@ -1221,19 +1243,24 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "#e6f7f3",
+    borderWidth: 1,
+    borderColor: "#c3e8e0",
   },
   navigateIcon: {
-    width: 24,
-    height: 24,
+    width: 22,
+    height: 22,
     resizeMode: "contain",
+    tintColor: "#74b5a5",
   },
   navigateIconActive: {
     tintColor: "#1cb89a",
   },
   rotateResetIcon: {
-    width: 22,
-    height: 22,
+    width: 20,
+    height: 20,
     resizeMode: "contain",
+    tintColor: "#1cb89a",
   },
   floorIndicator: {
     flexDirection: "row",

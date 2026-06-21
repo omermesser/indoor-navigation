@@ -32,7 +32,7 @@ export function HamburgerMenu() {
   return (
     <>
       <Pressable style={styles.triggerButton} onPress={openMenu}>
-        <IconSymbol name="line.3.horizontal" size={22} color="#0a3d30" />
+        <IconSymbol name="line.3.horizontal" size={20} color="#1cb89a" />
       </Pressable>
 
       <Modal
@@ -115,6 +115,10 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "#e6f7f3",
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: "#c3e8e0",
   },
   backdrop: {
     flex: 1,
