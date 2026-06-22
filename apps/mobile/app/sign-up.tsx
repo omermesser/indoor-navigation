@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/auth/auth-context";
+import { useTheme } from "@/src/hooks/use-theme";
 
 function validateEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -26,6 +27,7 @@ export default function SignUpScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { signUp } = useAuth();
+  const { colors } = useTheme();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -90,41 +92,17 @@ export default function SignUpScreen() {
   const passwordRulesMet = Object.values(passwordRules).every(Boolean);
 
   async function handleSignUp() {
-    setFullNameError("");
-    setEmailError("");
-    setConfirmPasswordError("");
-    setTermsError("");
-    setGeneralError("");
+    setFullNameError(""); setEmailError(""); setConfirmPasswordError("");
+    setTermsError(""); setGeneralError("");
 
     let hasError = false;
-
-    if (!fullName.trim()) {
-      setFullNameError("Full name is required.");
-      hasError = true;
-    }
-    if (!email.trim()) {
-      setEmailError("Email is required.");
-      hasError = true;
-    } else if (!validateEmail(email.trim())) {
-      setEmailError("Please enter a valid email address.");
-      hasError = true;
-    }
-    if (!passwordRulesMet) {
-      shakeUnmetRules();
-      hasError = true;
-    }
-    if (!confirmPassword) {
-      setConfirmPasswordError("Please confirm your password.");
-      hasError = true;
-    } else if (password && confirmPassword !== password) {
-      setConfirmPasswordError("Passwords do not match.");
-      hasError = true;
-    }
-    if (!termsAccepted) {
-      setTermsError("You must accept the Terms of Service and Privacy Policy.");
-      hasError = true;
-    }
-
+    if (!fullName.trim()) { setFullNameError("Full name is required."); hasError = true; }
+    if (!email.trim()) { setEmailError("Email is required."); hasError = true; }
+    else if (!validateEmail(email.trim())) { setEmailError("Please enter a valid email address."); hasError = true; }
+    if (!passwordRulesMet) { shakeUnmetRules(); hasError = true; }
+    if (!confirmPassword) { setConfirmPasswordError("Please confirm your password."); hasError = true; }
+    else if (password && confirmPassword !== password) { setConfirmPasswordError("Passwords do not match."); hasError = true; }
+    if (!termsAccepted) { setTermsError("You must accept the Terms of Service and Privacy Policy."); hasError = true; }
     if (hasError) return;
 
     setLoading(true);
@@ -143,18 +121,19 @@ export default function SignUpScreen() {
     }
   }
 
-  function inputStyle(focused: boolean, error: string) {
+  function inputWrapperStyle(focused: boolean, error: string) {
     return [
       styles.inputWrapper,
-      focused && !error ? styles.inputWrapperFocused : null,
-      error ? styles.inputWrapperError : null,
+      { backgroundColor: colors.inputBg, borderColor: colors.inputBorder },
+      focused && !error && { borderColor: colors.accent, backgroundColor: colors.accentBg },
+      error ? { borderColor: colors.danger, backgroundColor: colors.dangerBg } : null,
     ];
   }
 
   function iconColor(focused: boolean, error: string) {
-    if (error) return "#c0392b";
-    if (focused) return "#1cb89a";
-    return "#b0bec5";
+    if (error) return colors.danger;
+    if (focused) return colors.accent;
+    return colors.placeholder;
   }
 
   const signUpDisabled =
@@ -162,7 +141,7 @@ export default function SignUpScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.root}
+      style={[styles.root, { backgroundColor: colors.bg }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <ScrollView
@@ -176,22 +155,19 @@ export default function SignUpScreen() {
       >
         {/* Brand */}
         <View style={styles.brand}>
-          <Image
-            source={require("@/assets/images/official-icon.png")}
-            style={styles.logoImage}
-          />
-          <Text style={styles.appTagline}>Start navigating indoors in a click.</Text>
+          <Image source={require("@/assets/images/official-icon.png")} style={styles.logoImage} />
+          <Text style={[styles.appTagline, { color: colors.textMuted }]}>Start navigating indoors in a click.</Text>
         </View>
 
         {/* Full Name */}
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Full Name</Text>
-          <View style={inputStyle(fullNameFocused, fullNameError)}>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>Full Name</Text>
+          <View style={inputWrapperStyle(fullNameFocused, fullNameError)}>
             <Ionicons name="person-outline" size={17} color={iconColor(fullNameFocused, fullNameError)} />
             <TextInput
-              style={styles.input}
+              style={[styles.input, { color: colors.text }]}
               placeholder="Enter your full name"
-              placeholderTextColor="#b0bec5"
+              placeholderTextColor={colors.placeholder}
               value={fullName}
               onChangeText={setFullName}
               autoCapitalize="words"
@@ -205,20 +181,20 @@ export default function SignUpScreen() {
             />
           </View>
           <View style={styles.errorSlot}>
-            {fullNameError ? <Text style={styles.fieldError}>{fullNameError}</Text> : null}
+            {fullNameError ? <Text style={[styles.fieldError, { color: colors.danger }]}>{fullNameError}</Text> : null}
           </View>
         </View>
 
         {/* Email */}
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Email</Text>
-          <View style={inputStyle(emailFocused, emailError)}>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>Email</Text>
+          <View style={inputWrapperStyle(emailFocused, emailError)}>
             <Ionicons name="mail-outline" size={17} color={iconColor(emailFocused, emailError)} />
             <TextInput
               ref={emailRef}
-              style={styles.input}
+              style={[styles.input, { color: colors.text }]}
               placeholder="Enter your email"
-              placeholderTextColor="#b0bec5"
+              placeholderTextColor={colors.placeholder}
               value={email}
               onChangeText={(v) => { setEmail(v); setGeneralError(""); }}
               autoCapitalize="none"
@@ -233,20 +209,20 @@ export default function SignUpScreen() {
             />
           </View>
           <View style={styles.errorSlot}>
-            {emailError ? <Text style={styles.fieldError}>{emailError}</Text> : null}
+            {emailError ? <Text style={[styles.fieldError, { color: colors.danger }]}>{emailError}</Text> : null}
           </View>
         </View>
 
         {/* Password */}
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Password</Text>
-          <View style={inputStyle(passwordFocused, "")}>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>Password</Text>
+          <View style={inputWrapperStyle(passwordFocused, "")}>
             <Ionicons name="lock-closed-outline" size={17} color={iconColor(passwordFocused, "")} />
             <TextInput
               ref={passwordRef}
-              style={styles.input}
+              style={[styles.input, { color: colors.text }]}
               placeholder="Create a password"
-              placeholderTextColor="#b0bec5"
+              placeholderTextColor={colors.placeholder}
               value={password}
               onChangeText={(v) => { setPassword(v); setGeneralError(""); }}
               secureTextEntry={!passwordVisible}
@@ -260,7 +236,7 @@ export default function SignUpScreen() {
               onBlur={() => setPasswordFocused(false)}
             />
             <Pressable onPress={() => setPasswordVisible((v) => !v)} hitSlop={8}>
-              <Ionicons name={passwordVisible ? "eye-off-outline" : "eye-outline"} size={17} color="#b0bec5" />
+              <Ionicons name={passwordVisible ? "eye-off-outline" : "eye-outline"} size={17} color={colors.placeholder} />
             </Pressable>
           </View>
           <View style={styles.passwordRules}>
@@ -279,9 +255,7 @@ export default function SignUpScreen() {
                   size={14}
                   color={met ? "#2ecc71" : "#e74c3c"}
                 />
-                <Text style={[styles.ruleText, { color: met ? "#2ecc71" : "#e74c3c" }]}>
-                  {label}
-                </Text>
+                <Text style={[styles.ruleText, { color: met ? "#2ecc71" : "#e74c3c" }]}>{label}</Text>
               </Animated.View>
             ))}
           </View>
@@ -289,14 +263,14 @@ export default function SignUpScreen() {
 
         {/* Confirm Password */}
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Confirm Password</Text>
-          <View style={inputStyle(confirmPasswordFocused, confirmPasswordError)}>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>Confirm Password</Text>
+          <View style={inputWrapperStyle(confirmPasswordFocused, confirmPasswordError)}>
             <Ionicons name="lock-closed-outline" size={17} color={iconColor(confirmPasswordFocused, confirmPasswordError)} />
             <TextInput
               ref={confirmPasswordRef}
-              style={styles.input}
+              style={[styles.input, { color: colors.text }]}
               placeholder="Repeat your password"
-              placeholderTextColor="#b0bec5"
+              placeholderTextColor={colors.placeholder}
               value={confirmPassword}
               onChangeText={setConfirmPassword}
               secureTextEntry={!confirmPasswordVisible}
@@ -310,11 +284,11 @@ export default function SignUpScreen() {
               onBlur={() => setConfirmPasswordFocused(false)}
             />
             <Pressable onPress={() => setConfirmPasswordVisible((v) => !v)} hitSlop={8}>
-              <Ionicons name={confirmPasswordVisible ? "eye-off-outline" : "eye-outline"} size={17} color="#b0bec5" />
+              <Ionicons name={confirmPasswordVisible ? "eye-off-outline" : "eye-outline"} size={17} color={colors.placeholder} />
             </Pressable>
           </View>
           <View style={styles.errorSlot}>
-            {confirmPasswordError ? <Text style={styles.fieldError}>{confirmPasswordError}</Text> : null}
+            {confirmPasswordError ? <Text style={[styles.fieldError, { color: colors.danger }]}>{confirmPasswordError}</Text> : null}
           </View>
         </View>
 
@@ -323,23 +297,28 @@ export default function SignUpScreen() {
           style={styles.checkboxRow}
           onPress={() => { setTermsAccepted((v) => !v); setTermsError(""); }}
         >
-          <View style={[styles.checkbox, termsAccepted && styles.checkboxChecked, termsError ? styles.checkboxError : null]}>
+          <View style={[
+            styles.checkbox,
+            { borderColor: colors.borderSubtle, backgroundColor: colors.inputBg },
+            termsAccepted && styles.checkboxChecked,
+            termsError ? { borderColor: colors.danger, backgroundColor: colors.dangerBg } : null,
+          ]}>
             {termsAccepted && <Ionicons name="checkmark" size={12} color="#ffffff" />}
           </View>
-          <Text style={styles.checkboxLabel}>
-            I agree to the <Text style={styles.checkboxLink}>Terms of Service</Text> and{" "}
-            <Text style={styles.checkboxLink}>Privacy Policy</Text>
+          <Text style={[styles.checkboxLabel, { color: colors.textSecondary }]}>
+            I agree to the <Text style={[styles.checkboxLink, { color: colors.accent }]}>Terms of Service</Text> and{" "}
+            <Text style={[styles.checkboxLink, { color: colors.accent }]}>Privacy Policy</Text>
           </Text>
         </Pressable>
         <View style={styles.errorSlot}>
-          {termsError ? <Text style={styles.fieldError}>{termsError}</Text> : null}
+          {termsError ? <Text style={[styles.fieldError, { color: colors.danger }]}>{termsError}</Text> : null}
         </View>
 
         {/* General error banner */}
         {generalError ? (
-          <View style={styles.errorBanner}>
-            <Ionicons name="alert-circle-outline" size={17} color="#c0392b" />
-            <Text style={styles.errorBannerText}>{generalError}</Text>
+          <View style={[styles.errorBanner, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
+            <Ionicons name="alert-circle-outline" size={17} color={colors.danger} />
+            <Text style={[styles.errorBannerText, { color: colors.danger }]}>{generalError}</Text>
           </View>
         ) : null}
 
@@ -350,16 +329,14 @@ export default function SignUpScreen() {
           disabled={signUpDisabled}
         >
           {loading ? <ActivityIndicator size="small" color="#ffffff" /> : null}
-          <Text style={styles.signUpButtonText}>
-            {loading ? "Creating account..." : "Create an Account"}
-          </Text>
+          <Text style={styles.signUpButtonText}>{loading ? "Creating account..." : "Create an Account"}</Text>
         </Pressable>
 
         {/* Already have an account */}
         <Pressable style={styles.signInButton} onPress={() => router.back()} disabled={loading}>
-          <Text style={styles.signInButtonText}>
+          <Text style={[styles.signInButtonText, { color: colors.textMuted }]}>
             Already have an account?{" "}
-            <Text style={styles.signInButtonLink}>Sign in</Text>
+            <Text style={[styles.signInButtonLink, { color: colors.accent }]}>Sign in</Text>
           </Text>
         </Pressable>
       </ScrollView>
@@ -370,7 +347,6 @@ export default function SignUpScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#ffffff",
   },
   scrollContent: {
     flexGrow: 1,
@@ -389,7 +365,6 @@ const styles = StyleSheet.create({
   },
   appTagline: {
     fontSize: 13,
-    color: "#74b5a5",
     fontWeight: "400",
   },
   fieldGroup: {
@@ -398,33 +373,21 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#4a6080",
     marginBottom: 5,
     letterSpacing: 0.2,
   },
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f7fafc",
     borderWidth: 1.5,
-    borderColor: "#e8eef4",
     borderRadius: 11,
     paddingHorizontal: 13,
     paddingVertical: 11,
     gap: 9,
   },
-  inputWrapperFocused: {
-    borderColor: "#1cb89a",
-    backgroundColor: "#f0f5ff",
-  },
-  inputWrapperError: {
-    borderColor: "#c0392b",
-    backgroundColor: "#fff5f5",
-  },
   input: {
     flex: 1,
     fontSize: 14,
-    color: "#0a3d30",
     padding: 0,
   },
   errorSlot: {
@@ -435,7 +398,6 @@ const styles = StyleSheet.create({
   },
   fieldError: {
     fontSize: 11,
-    color: "#c0392b",
   },
   passwordRules: {
     marginTop: 6,
@@ -462,8 +424,6 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 4,
     borderWidth: 1.5,
-    borderColor: "#c8d6e5",
-    backgroundColor: "#f7fafc",
     alignItems: "center",
     justifyContent: "center",
     marginTop: 1,
@@ -473,24 +433,16 @@ const styles = StyleSheet.create({
     backgroundColor: "#1cb89a",
     borderColor: "#1cb89a",
   },
-  checkboxError: {
-    borderColor: "#c0392b",
-    backgroundColor: "#fff5f5",
-  },
   checkboxLabel: {
     flex: 1,
     fontSize: 12,
-    color: "#6b7f96",
     lineHeight: 18,
   },
   checkboxLink: {
-    color: "#1cb89a",
     fontWeight: "600",
   },
   errorBanner: {
-    backgroundColor: "#fff0f0",
     borderWidth: 1,
-    borderColor: "#f5c6c6",
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -502,7 +454,6 @@ const styles = StyleSheet.create({
   errorBannerText: {
     flex: 1,
     fontSize: 13,
-    color: "#c0392b",
     fontWeight: "500",
   },
   signUpButton: {
@@ -536,10 +487,8 @@ const styles = StyleSheet.create({
   },
   signInButtonText: {
     fontSize: 13,
-    color: "#9aaec4",
   },
   signInButtonLink: {
-    color: "#1cb89a",
     fontWeight: "700",
   },
 });

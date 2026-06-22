@@ -16,6 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { changePassword } from "@/src/api/maps-client";
 import { useAuth } from "@/src/auth/auth-context";
 import { usePreferences, type MobilityMode, type AppTheme } from "@/src/hooks/use-preferences";
+import { useTheme } from "@/src/hooks/use-theme";
 import { HamburgerMenu } from "@/src/components/HamburgerMenu";
 
 export default function SettingsScreen() {
@@ -23,10 +24,11 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
   const { prefs, update } = usePreferences();
+  const { colors } = useTheme();
 
   return (
     <ScrollView
-      style={styles.screen}
+      style={[styles.screen, { backgroundColor: colors.bg }]}
       contentContainerStyle={[
         styles.content,
         { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32 },
@@ -36,17 +38,24 @@ export default function SettingsScreen() {
     >
       {/* Header */}
       <View style={styles.header}>
-        <View style={styles.backButton} />
-        <Text style={styles.title}>Settings</Text>
+        <Pressable
+          style={[styles.backButton, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
+          onPress={() => router.back()}
+          hitSlop={8}
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="chevron-back" size={22} color={colors.accent} />
+        </Pressable>
+        <Text style={[styles.title, { color: colors.text }]}>Settings</Text>
         <HamburgerMenu />
       </View>
 
       {/* Change Password — collapsible */}
-      <CollapsiblePasswordCard userId={user?.id} />
+      <CollapsiblePasswordCard userId={user?.id} colors={colors} />
 
       {/* Accessibility */}
-      <SectionCard title="Accessibility">
-        <Text style={styles.sectionDesc}>Route preference for staircases and elevators</Text>
+      <SectionCard title="Accessibility" colors={colors}>
+        <Text style={[styles.sectionDesc, { color: colors.textMuted }]}>Route preference for staircases and elevators</Text>
         {(
           [
             { value: "none",             label: "No preference",    desc: "Default routing" },
@@ -61,13 +70,14 @@ export default function SettingsScreen() {
             desc={opt.desc}
             selected={prefs.mobilityMode === opt.value}
             onPress={() => update({ mobilityMode: opt.value })}
+            colors={colors}
           />
         ))}
       </SectionCard>
 
       {/* Appearance */}
-      <SectionCard title="Appearance">
-        <Text style={styles.sectionDesc}>Choose the app color scheme</Text>
+      <SectionCard title="Appearance" colors={colors}>
+        <Text style={[styles.sectionDesc, { color: colors.textMuted }]}>Choose the app color scheme</Text>
         {(
           [
             { value: "system", label: "Match device", desc: "Follows your system setting" },
@@ -81,26 +91,31 @@ export default function SettingsScreen() {
             desc={opt.desc}
             selected={prefs.theme === opt.value}
             onPress={() => update({ theme: opt.value })}
+            colors={colors}
           />
         ))}
       </SectionCard>
 
       {/* Logout */}
       <Pressable
-        style={({ pressed }) => [styles.logoutButton, pressed && styles.logoutButtonPressed]}
+        style={({ pressed }) => [
+          styles.logoutButton,
+          { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+          pressed && styles.logoutButtonPressed,
+        ]}
         onPress={async () => {
           await signOut();
           router.replace("/login");
         }}
       >
-        <Ionicons name="log-out-outline" size={20} color="#c0392b" />
-        <Text style={styles.logoutText}>Log Out</Text>
+        <Ionicons name="log-out-outline" size={20} color={colors.danger} />
+        <Text style={[styles.logoutText, { color: colors.danger }]}>Log Out</Text>
       </Pressable>
     </ScrollView>
   );
 }
 
-function CollapsiblePasswordCard({ userId }: { userId?: string }) {
+function CollapsiblePasswordCard({ userId, colors }: { userId?: string; colors: ReturnType<typeof useTheme>["colors"] }) {
   const [open, setOpen] = useState(false);
   const chevronAnim = useRef(new Animated.Value(0)).current;
 
@@ -116,26 +131,26 @@ function CollapsiblePasswordCard({ userId }: { userId?: string }) {
   });
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { backgroundColor: colors.surface }]}>
       <Pressable
         style={({ pressed }) => [styles.collapsibleHeader, pressed && { opacity: 0.7 }]}
         onPress={toggle}
       >
-        <Text style={styles.cardTitle}>Change Password</Text>
+        <Text style={[styles.cardTitle, { color: colors.text }]}>Change Password</Text>
         <Animated.View style={{ transform: [{ rotate: chevronRotation }] }}>
-          <Ionicons name="chevron-down" size={20} color="#74b5a5" />
+          <Ionicons name="chevron-down" size={20} color={colors.textMuted} />
         </Animated.View>
       </Pressable>
 
-      {open && <ChangePasswordForm userId={userId} />}
+      {open && <ChangePasswordForm userId={userId} colors={colors} />}
     </View>
   );
 }
 
-function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
+function SectionCard({ title, children, colors }: { title: string; children: React.ReactNode; colors: ReturnType<typeof useTheme>["colors"] }) {
   return (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle}>{title}</Text>
+    <View style={[styles.card, { backgroundColor: colors.surface }]}>
+      <Text style={[styles.cardTitle, { color: colors.text }]}>{title}</Text>
       {children}
     </View>
   );
@@ -146,29 +161,35 @@ function RadioRow({
   desc,
   selected,
   onPress,
+  colors,
 }: {
   label: string;
   desc: string;
   selected: boolean;
   onPress: () => void;
+  colors: ReturnType<typeof useTheme>["colors"];
 }) {
   return (
     <Pressable
-      style={({ pressed }) => [styles.radioRow, pressed && styles.radioRowPressed]}
+      style={({ pressed }) => [
+        styles.radioRow,
+        { borderBottomColor: colors.borderSubtle },
+        pressed && styles.radioRowPressed,
+      ]}
       onPress={onPress}
     >
       <View style={styles.radioInfo}>
-        <Text style={styles.radioLabel}>{label}</Text>
-        <Text style={styles.radioDesc}>{desc}</Text>
+        <Text style={[styles.radioLabel, { color: colors.text }]}>{label}</Text>
+        <Text style={[styles.radioDesc, { color: colors.textMuted }]}>{desc}</Text>
       </View>
-      <View style={[styles.radioCircle, selected && styles.radioCircleSelected]}>
+      <View style={[styles.radioCircle, { borderColor: colors.borderSubtle }, selected && { borderColor: colors.accent }]}>
         {selected && <View style={styles.radioInner} />}
       </View>
     </Pressable>
   );
 }
 
-function ChangePasswordForm({ userId }: { userId?: string }) {
+function ChangePasswordForm({ userId, colors }: { userId?: string; colors: ReturnType<typeof useTheme>["colors"] }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -254,6 +275,7 @@ function ChangePasswordForm({ userId }: { userId?: string }) {
         returnKeyType="next"
         onSubmitEditing={() => nextRef.current?.focus()}
         placeholder="Enter current password"
+        colors={colors}
       />
 
       <PasswordField
@@ -266,6 +288,7 @@ function ChangePasswordForm({ userId }: { userId?: string }) {
         returnKeyType="next"
         onSubmitEditing={() => confirmRef.current?.focus()}
         placeholder="Create a new password"
+        colors={colors}
       />
 
       {/* Password rules */}
@@ -304,19 +327,20 @@ function ChangePasswordForm({ userId }: { userId?: string }) {
         returnKeyType="go"
         onSubmitEditing={handleSave}
         placeholder="Repeat new password"
+        colors={colors}
       />
 
       {error ? (
-        <View style={styles.errorBanner}>
-          <Ionicons name="alert-circle-outline" size={16} color="#c0392b" />
-          <Text style={styles.errorBannerText}>{error}</Text>
+        <View style={[styles.errorBanner, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
+          <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
+          <Text style={[styles.errorBannerText, { color: colors.danger }]}>{error}</Text>
         </View>
       ) : null}
 
       {success ? (
-        <View style={styles.successBanner}>
-          <Ionicons name="checkmark-circle-outline" size={16} color="#1cb89a" />
-          <Text style={styles.successBannerText}>Password changed successfully.</Text>
+        <View style={[styles.successBanner, { backgroundColor: colors.accentBg, borderColor: colors.border }]}>
+          <Ionicons name="checkmark-circle-outline" size={16} color={colors.accent} />
+          <Text style={[styles.successBannerText, { color: colors.accent }]}>Password changed successfully.</Text>
         </View>
       ) : null}
 
@@ -347,26 +371,27 @@ const PasswordField = forwardRef<
     returnKeyType: "next" | "go";
     onSubmitEditing: () => void;
     placeholder: string;
+    colors: ReturnType<typeof useTheme>["colors"];
   }
 >(function PasswordFieldInner(
-  { label, value, visible, onToggleVisible, onChangeText, returnKeyType, onSubmitEditing, placeholder },
+  { label, value, visible, onToggleVisible, onChangeText, returnKeyType, onSubmitEditing, placeholder, colors },
   ref,
 ) {
   return (
     <View style={styles.fieldGroup}>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.inputWrapper}>
-        <Ionicons name="lock-closed-outline" size={17} color="#b0bec5" />
+      <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>
+      <View style={[styles.inputWrapper, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+        <Ionicons name="lock-closed-outline" size={17} color={colors.placeholder} />
         <TextInput
           ref={ref}
-          style={styles.input}
+          style={[styles.input, { color: colors.text }]}
           value={value}
           onChangeText={onChangeText}
           secureTextEntry={!visible}
           autoCapitalize="none"
           autoCorrect={false}
           placeholder={placeholder}
-          placeholderTextColor="#b0bec5"
+          placeholderTextColor={colors.placeholder}
           returnKeyType={returnKeyType}
           onSubmitEditing={onSubmitEditing}
         />
@@ -374,7 +399,7 @@ const PasswordField = forwardRef<
           <Ionicons
             name={visible ? "eye-off-outline" : "eye-outline"}
             size={17}
-            color="#b0bec5"
+            color={colors.placeholder}
           />
         </Pressable>
       </View>
@@ -385,7 +410,6 @@ const PasswordField = forwardRef<
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: "#f2faf8",
   },
   content: {
     paddingHorizontal: 16,
@@ -401,14 +425,14 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: "center",
     justifyContent: "center",
+    borderRadius: 19,
+    borderWidth: 1,
   },
   title: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#0a3d30",
   },
   card: {
-    backgroundColor: "#ffffff",
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
@@ -426,14 +450,12 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#0a3d30",
   },
   formContainer: {
     marginTop: 16,
   },
   sectionDesc: {
     fontSize: 13,
-    color: "#74b5a5",
     marginBottom: 12,
   },
   fieldGroup: {
@@ -442,16 +464,13 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#4a6080",
     marginBottom: 6,
     letterSpacing: 0.2,
   },
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f7fafc",
     borderWidth: 1.5,
-    borderColor: "#e8eef4",
     borderRadius: 11,
     paddingHorizontal: 13,
     paddingVertical: 11,
@@ -460,7 +479,6 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 14,
-    color: "#0a3d30",
     padding: 0,
   },
   passwordRules: {
@@ -480,9 +498,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#fff0f0",
     borderWidth: 1,
-    borderColor: "#f5c6c6",
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -491,16 +507,13 @@ const styles = StyleSheet.create({
   errorBannerText: {
     flex: 1,
     fontSize: 13,
-    color: "#c0392b",
     fontWeight: "500",
   },
   successBanner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#f0faf7",
     borderWidth: 1,
-    borderColor: "#b2e0d6",
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -509,7 +522,6 @@ const styles = StyleSheet.create({
   successBannerText: {
     flex: 1,
     fontSize: 13,
-    color: "#1cb89a",
     fontWeight: "500",
   },
   saveButton: {
@@ -538,7 +550,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e8eef4",
   },
   radioRowPressed: {
     opacity: 0.6,
@@ -549,11 +560,9 @@ const styles = StyleSheet.create({
   radioLabel: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#0a3d30",
   },
   radioDesc: {
     fontSize: 12,
-    color: "#74b5a5",
     marginTop: 2,
   },
   radioCircle: {
@@ -561,12 +570,8 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 10,
     borderWidth: 2,
-    borderColor: "#c8d6e5",
     alignItems: "center",
     justifyContent: "center",
-  },
-  radioCircleSelected: {
-    borderColor: "#1cb89a",
   },
   radioInner: {
     width: 10,
@@ -583,8 +588,6 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: "#f5c6c6",
-    backgroundColor: "#fff0f0",
   },
   logoutButtonPressed: {
     opacity: 0.7,
@@ -592,6 +595,5 @@ const styles = StyleSheet.create({
   logoutText: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#c0392b",
   },
 });

@@ -12,7 +12,7 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { AuthProvider } from "@/src/auth/auth-context";
 import { SelectedPlaceProvider } from "@/src/context/selected-place-context";
 import { SelectedBuildingProvider } from "@/src/context/selected-building-context";
-import { usePreferences } from "@/src/hooks/use-preferences";
+import { PreferencesProvider, usePreferences } from "@/src/hooks/use-preferences";
 
 export const unstable_settings = {
   anchor: "(tabs)",
@@ -56,9 +56,11 @@ function ThemedApp() {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <AuthProvider>
-        <ThemedApp />
-      </AuthProvider>
+      <PreferencesProvider>
+        <AuthProvider>
+          <ThemedApp />
+        </AuthProvider>
+      </PreferencesProvider>
     </GestureHandlerRootView>
   );
 }

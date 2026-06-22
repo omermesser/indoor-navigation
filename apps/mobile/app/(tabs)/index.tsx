@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { useSharedValue } from "react-native-reanimated";
+import { runOnJS, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Redirect, useRouter } from "expo-router";
 
@@ -23,6 +23,7 @@ import { HamburgerMenu } from "@/src/components/HamburgerMenu";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
 import { useSelectedBuilding } from "@/src/context/selected-building-context";
 import { usePreferences } from "@/src/hooks/use-preferences";
+import { useTheme } from "@/src/hooks/use-theme";
 import { findRoute, computeInstructions } from "@indoor/algorithms";
 import type { RouteInstruction } from "@indoor/algorithms";
 import type { FloorMap } from "@indoor/map-types";
@@ -166,7 +167,12 @@ export default function HomeScreen() {
   const { selectedBuildingId, hydrated: buildingHydrated } =
     useSelectedBuilding();
   const { prefs } = usePreferences();
-  const [showRoute, setShowRoute] = useState(true);
+  const { colors, scheme } = useTheme();
+  const [prefsDropdownOpen, setPrefsDropdownOpen] = useState(false);
+  const [routeMobilityOverride, setRouteMobilityOverride] = useState<typeof prefs.mobilityMode | null>(null);
+  const effectiveMobilityMode = routeMobilityOverride ?? prefs.mobilityMode;
+  const [showRoute, setShowRoute] = useState(false);
+  const [navigationStarted, setNavigationStarted] = useState(false);
   const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
   const [baseScale, setBaseScale] = useState(1);
   const [navPanelOpen, setNavPanelOpen] = useState(false);
@@ -192,6 +198,8 @@ export default function HomeScreen() {
   const canvasHSV = useSharedValue(0);
   const floorCx = useSharedValue(0);
   const floorCy = useSharedValue(0);
+  const keepCenteredSV = useSharedValue(false);
+  const [keepCentered, setKeepCentered] = useState(false);
 
   const canvasWidth = useMemo(() => {
     return Math.max(300, Math.round(width * 0.9));
@@ -363,6 +371,10 @@ export default function HomeScreen() {
         })
         .onUpdate((e) => {
           "worklet";
+          if (keepCenteredSV.value) {
+            keepCenteredSV.value = false;
+            runOnJS(setKeepCentered)(false);
+          }
           tx.value += e.translationX - prevPanX.value;
           ty.value += e.translationY - prevPanY.value;
           prevPanX.value = e.translationX;
@@ -512,10 +524,11 @@ export default function HomeScreen() {
       if (!kind) return edge;
       const isStairs = kind === "stairs";
       const isElevatorLike = kind === "elevator" || kind === "escalator";
+      const mobilityMode = routeMobilityOverride ?? prefs.mobilityMode;
       let mult = 1;
-      if (prefs.mobilityMode === "prefer_elevators" && isStairs)   mult = 100;
-      if (prefs.mobilityMode === "elevators_only"   && isStairs)   mult = 1e9;
-      if (prefs.mobilityMode === "prefer_stairs"    && isElevatorLike) mult = 100;
+      if (mobilityMode === "prefer_elevators" && isStairs)   mult = 100;
+      if (mobilityMode === "elevators_only"   && isStairs)   mult = 1e9;
+      if (mobilityMode === "prefer_stairs"    && isElevatorLike) mult = 100;
       return mult === 1 ? edge : { ...edge, distanceMeters: edge.distanceMeters * mult };
     });
 
@@ -523,7 +536,7 @@ export default function HomeScreen() {
       findRoute(graph.nodes, weightedEdges, graph.rooms, fromId, toId),
     );
     setIsRouting(false);
-  }, [graph, start, place, prefs.mobilityMode, portalKindById]);
+  }, [graph, start, place, prefs.mobilityMode, routeMobilityOverride, portalKindById]);
 
   const segments = useMemo(() => {
     const ids = computedRoute?.nodeIds ?? [];
@@ -680,6 +693,19 @@ export default function HomeScreen() {
     }
   };
 
+  useEffect(() => {
+    if (keepCentered && userLocationPoint) {
+      centerOnUserLocation();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userLocationPoint, keepCentered]);
+
+  const handleSwapEndpoints = () => {
+    const prevStart = start;
+    setStart(place);
+    setPlace(prevStart);
+  };
+
   const clearNavigation = () => {
     setStart(null);
     setPlace(null);
@@ -687,6 +713,12 @@ export default function HomeScreen() {
     setNavSteps([]);
     setStepIndex(0);
     setNavPanelOpen(false);
+    setNavigationStarted(false);
+    setShowRoute(false);
+    setPrefsDropdownOpen(false);
+    setRouteMobilityOverride(null);
+    keepCenteredSV.value = false;
+    setKeepCentered(false);
     resetView();
   };
 
@@ -750,7 +782,7 @@ export default function HomeScreen() {
   // anchor entry bounces to /maps before the stored building loads.
   if (!buildingHydrated) {
     return (
-      <View style={styles.bootScreen}>
+      <View style={[styles.bootScreen, { backgroundColor: colors.bg }]}>
         <ActivityIndicator size="large" color="#174c8f" />
       </View>
     );
@@ -768,34 +800,24 @@ export default function HomeScreen() {
           paddingTop: insets.top + 12,
           paddingBottom: insets.bottom + 12,
           paddingHorizontal: 12,
+          backgroundColor: colors.bg,
         },
       ]}
     >
       <View style={styles.controlsSection}>
+        {/* Row 1: building name + hamburger */}
         <View style={styles.controlsTopRow}>
           <View style={styles.topRowLeft}>
-            {/* Building name doubles as a "switch map" affordance (back to home). */}
             <Pressable
-              style={styles.mapsButton}
+              style={[styles.mapsButton, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
               onPress={() => router.replace("/maps")}
               accessibilityLabel="Switch map"
             >
-              <Text style={styles.mapsButtonText} numberOfLines={1}>
+              <Text style={[styles.mapsButtonText, { color: colors.text }]} numberOfLines={1}>
                 ‹ {building?.name ?? "Maps"}
               </Text>
             </Pressable>
 
-            <Pressable style={styles.floorIndicator} onPress={toggleFloorPicker}>
-              <Text style={styles.floorIndicatorText}>{floor?.name ?? "—"}</Text>
-              <IconSymbol
-                name={floorPickerExpanded ? "chevron.up" : "chevron.down"}
-                size={16}
-                color="#1cb89a"
-              />
-            </Pressable>
-
-            {/* Only warn once the refresh has settled — never while a request is
-                still in flight (otherwise the ⚠ flashes on every launch). */}
             {loadSettled ? (
               <StaleDataBadge
                 usingCachedData={usingCachedData}
@@ -805,21 +827,48 @@ export default function HomeScreen() {
             ) : null}
           </View>
 
-          <View style={styles.topRowActions}>
-            <Pressable
-              style={styles.searchButton}
-              onPress={() => setNavPanelOpen((v) => !v)}
-              accessibilityLabel="Open navigation panel"
-            >
-              <Image
-                source={require("../../assets/images/navigate-icon.png")}
-                style={[styles.navigateIcon, navPanelOpen && styles.navigateIconActive]}
-              />
-            </Pressable>
-            <HamburgerMenu />
-          </View>
+          <HamburgerMenu />
         </View>
 
+        {/* Row 2: search bar + floor pill (hidden once navigation is active) */}
+        {!navigationStarted ? (
+          <View style={styles.searchRow}>
+            <Pressable
+              style={[styles.searchBar, { backgroundColor: colors.surface }]}
+              onPress={() => {
+                if (floorPickerExpanded) closeFloorPicker();
+                router.push("/search");
+              }}
+              accessibilityLabel="Search destination"
+            >
+              <IconSymbol name="magnifyingglass" size={17} color={colors.textMuted} />
+              <Text
+                style={[styles.searchBarText, { color: colors.textMuted }, !!place && { color: colors.text, fontWeight: "600" }]}
+                numberOfLines={1}
+              >
+                {place?.name ?? "Where to?"}
+              </Text>
+              {place ? (
+                <Pressable hitSlop={10} onPress={clearNavigation}>
+                  <IconSymbol name="xmark.circle.fill" size={17} color={colors.textMuted} />
+                </Pressable>
+              ) : null}
+            </Pressable>
+
+            {floors.length > 1 ? (
+              <Pressable style={[styles.floorPill, { backgroundColor: colors.surface }]} onPress={toggleFloorPicker}>
+                <Text style={styles.floorPillText} numberOfLines={1}>{floor?.name ?? "—"}</Text>
+                <IconSymbol
+                  name={floorPickerExpanded ? "chevron.up" : "chevron.down"}
+                  size={12}
+                  color="#1cb89a"
+                />
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Floor dropdown — expands below the search row */}
         {floors.length > 1 ? (
           <Animated.View
             style={[
@@ -839,7 +888,7 @@ export default function HomeScreen() {
               {[...floors].sort((a, b) => a.level - b.level).map((f) => (
                 <Pressable
                   key={f.id}
-                  style={[styles.floorDropdownPill, f.id === floor?.id && styles.floorDropdownPillActive]}
+                  style={[styles.floorDropdownPill, { backgroundColor: colors.surface }, f.id === floor?.id && styles.floorDropdownPillActive]}
                   onPress={() => {
                     selectFloor(f);
                     if (floorAutoCloseTimer.current) clearTimeout(floorAutoCloseTimer.current);
@@ -847,7 +896,7 @@ export default function HomeScreen() {
                   }}
                 >
                   <Text style={[styles.floorDropdownPillText, f.id === floor?.id && styles.floorDropdownPillTextActive]}>
-                    {String(f.level)}
+                    {f.name}
                   </Text>
                 </Pressable>
               ))}
@@ -855,79 +904,17 @@ export default function HomeScreen() {
           </Animated.View>
         ) : null}
 
-        {navPanelOpen && currentInstruction === null ? (
-          <View style={styles.navBar}>
-            <View style={styles.navRows}>
-              <Pressable
-                style={styles.navRow}
-                onPress={() =>
-                  router.push({ pathname: "/search", params: { mode: "start" } })
-                }
-              >
-                <Text style={styles.navLabel}>From</Text>
-                <Text
-                  style={[styles.navValue, !start && styles.navValuePlaceholder]}
-                  numberOfLines={1}
-                >
-                  {start?.name ?? "Choose starting point"}
-                </Text>
-                <Pressable hitSlop={8} onPress={() => router.push("/scan")}>
-                  <IconSymbol name="qrcode.viewfinder" size={19} color="#74b5a5" />
-                </Pressable>
-              </Pressable>
-              <View style={styles.navDivider} />
-              <Pressable
-                style={styles.navRow}
-                onPress={() => router.push("/search")}
-              >
-                <Text style={styles.navLabel}>To</Text>
-                <Text
-                  style={[styles.navValue, !place && styles.navValuePlaceholder]}
-                  numberOfLines={1}
-                >
-                  {place?.name ?? "Choose destination"}
-                </Text>
-              </Pressable>
-            </View>
-            {(start || place) && (
-              <Pressable
-                style={styles.navClearButton}
-                hitSlop={8}
-                onPress={clearNavigation}
-              >
-                <Text style={styles.navClearText}>✕</Text>
-              </Pressable>
-            )}
-          </View>
-        ) : null}
-
-        {preparingRoutes ? (
-          <View style={styles.navHint}>
-            <Text style={styles.navHintText}>
-              Preparing routes — loading floors…
-            </Text>
-          </View>
-        ) : null}
-
-        {noRouteFound ? (
-          <View style={styles.navHint}>
-            <Text style={styles.navHintText}>
-              No route found between these points.
-            </Text>
-          </View>
-        ) : null}
-
         {status === "loading" ? (
-          <View style={styles.loadingBadge}>
+          <View style={[styles.loadingBadge, { backgroundColor: colors.surface + "eb" }]}>
             <ActivityIndicator size="small" color="#1cb89a" />
-            <Text style={styles.loadingBadgeText}>Loading map data...</Text>
+            <Text style={[styles.loadingBadgeText, { color: colors.text }]}>Loading map data...</Text>
           </View>
         ) : null}
 
         {status === "success" && !floorMap && !loadSettled ? (
-          <View style={styles.loadingBadge}>
+          <View style={[styles.loadingBadge, { backgroundColor: colors.surface + "eb" }]}>
             <ActivityIndicator size="small" color="#1cb89a" />
-            <Text style={styles.loadingBadgeText}>Loading floor…</Text>
+            <Text style={[styles.loadingBadgeText, { color: colors.text }]}>Loading floor…</Text>
           </View>
         ) : null}
 
@@ -940,9 +927,9 @@ export default function HomeScreen() {
         ) : null}
 
         {isRouting ? (
-          <View style={styles.loadingBadge}>
+          <View style={[styles.loadingBadge, { backgroundColor: colors.surface + "eb" }]}>
             <ActivityIndicator size="small" color="#1cb89a" />
-            <Text style={styles.loadingBadgeText}>Finding route…</Text>
+            <Text style={[styles.loadingBadgeText, { color: colors.text }]}>Finding route…</Text>
           </View>
         ) : null}
 
@@ -960,29 +947,19 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.mapContainer}>
-        <View style={styles.compassOverlay}>
-          <Pressable hitSlop={8} onPress={() => zoomByButton(ZOOM_BUTTON_FACTOR)}>
-            <Text style={styles.overlayZoomText}>+</Text>
-          </Pressable>
-
-          <Pressable hitSlop={8} onPress={() => zoomByButton(1 / ZOOM_BUTTON_FACTOR)}>
-            <Text style={styles.overlayZoomText}>−</Text>
-          </Pressable>
-
-          <Pressable hitSlop={8} onPress={resetView}>
-            <Image
-              source={require("../../assets/images/cardinal-point.png")}
-              style={styles.rotateResetIcon}
-            />
-          </Pressable>
-        </View>
+        <Pressable style={styles.compassButton} onPress={resetView} accessibilityLabel="Reset map orientation">
+          <Image
+            source={require("../../assets/images/cardinal-point.png")}
+            style={styles.compassIcon}
+          />
+        </Pressable>
 
         <GestureDetector gesture={mapGesture}>
           <View
             collapsable={false}
             style={[
               styles.mapViewport,
-              { width: canvasWidth, height: canvasHeight },
+              { width: canvasWidth, height: canvasHeight, backgroundColor: scheme === "dark" ? "#1a2420" : "#d8f0ea" },
             ]}
           >
             <SkiaMapCanvas
@@ -1004,7 +981,7 @@ export default function HomeScreen() {
         </GestureDetector>
       </View>
 
-      {currentInstruction !== null && start && place ? (
+      {navigationStarted && currentInstruction !== null && start && place ? (
         <View
           style={[
             styles.navigationCardWrapper,
@@ -1025,8 +1002,157 @@ export default function HomeScreen() {
             onPrevStep={handlePrevStep}
             onQrScan={handleRelocateWithQr}
             onCancel={clearNavigation}
-            onCenterLocation={centerOnUserLocation}
+            keepCentered={keepCentered}
+            onCenterLocation={() => {
+              keepCenteredSV.value = true;
+              setKeepCentered(true);
+              centerOnUserLocation();
+            }}
           />
+        </View>
+      ) : null}
+
+      {navPanelOpen && !navigationStarted ? (
+        <View style={[styles.navPanelOverlay, { bottom: insets.bottom + 12 }]}>
+          {preparingRoutes ? (
+            <View style={styles.navHint}>
+              <Text style={styles.navHintText}>
+                Preparing routes — loading floors…
+              </Text>
+            </View>
+          ) : null}
+          {noRouteFound ? (
+            <View style={styles.navHint}>
+              <Text style={styles.navHintText}>
+                No route found between these points.
+              </Text>
+            </View>
+          ) : null}
+          <View style={styles.navCard}>
+            {/* Teal header row */}
+            <View style={styles.navCardHeader}>
+              <Text style={styles.navCardTitle}>Directions</Text>
+              <Pressable style={styles.navCardClose} hitSlop={10} onPress={clearNavigation}>
+                <Text style={styles.navCardCloseText}>✕</Text>
+              </Pressable>
+            </View>
+
+            {/* Fields */}
+            <View style={[styles.navCardBody, { backgroundColor: colors.surface }]}>
+              {/* Dot–line–pin connector */}
+              <View style={styles.navConnector}>
+                <View style={[styles.navConnectorDot, { backgroundColor: colors.surface }]} />
+                <View style={styles.navConnectorLine} />
+                <View style={styles.navConnectorPin} />
+              </View>
+
+              {/* From / To fields */}
+              <View style={styles.navFields}>
+                <Pressable
+                  style={styles.navField}
+                  onPress={() => router.push({ pathname: "/search", params: { mode: "start" } })}
+                >
+                  <Text
+                    style={[styles.navFieldText, { color: colors.text }, !start && { color: colors.textMuted, fontWeight: "400" }]}
+                    numberOfLines={1}
+                  >
+                    {start?.name ?? "Choose starting point"}
+                  </Text>
+                  <Pressable hitSlop={10} onPress={() => router.push("/scan")}>
+                    <IconSymbol name="qrcode.viewfinder" size={19} color={colors.textMuted} />
+                  </Pressable>
+                </Pressable>
+
+                <View style={[styles.navFieldDivider, { backgroundColor: colors.borderSubtle }]} />
+
+                <Pressable
+                  style={styles.navField}
+                  onPress={() => router.push("/search")}
+                >
+                  <Text
+                    style={[styles.navFieldText, { color: colors.text }, !place && { color: colors.textMuted, fontWeight: "400" }]}
+                    numberOfLines={1}
+                  >
+                    {place?.name ?? "Choose destination"}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {/* Swap button */}
+              <Pressable
+                style={[styles.navSwapBtn, { backgroundColor: colors.accentBg }]}
+                onPress={handleSwapEndpoints}
+                hitSlop={8}
+              >
+                <IconSymbol name="arrow.up.arrow.down" size={16} color="#1cb89a" />
+              </Pressable>
+            </View>
+
+            {/* Accessibility dropdown */}
+            {prefsDropdownOpen ? (
+              <View style={[styles.prefsDropdown, { backgroundColor: colors.surface, borderTopColor: colors.borderSubtle }]}>
+                <Text style={[styles.prefsDropdownHint, { color: colors.textMuted }]}>How should the route handle floors?</Text>
+                {(
+                  [
+                    { value: "none",             label: "No preference"    },
+                    { value: "prefer_elevators", label: "Prefer elevators" },
+                    { value: "elevators_only",   label: "Elevators only"   },
+                    { value: "prefer_stairs",    label: "Prefer stairs"    },
+                  ] as const
+                ).map((opt) => (
+                  <Pressable
+                    key={opt.value}
+                    style={styles.prefsDropdownRow}
+                    onPress={() => setRouteMobilityOverride(opt.value)}
+                  >
+                    <View style={[styles.prefsRadio, { borderColor: colors.borderSubtle }, effectiveMobilityMode === opt.value && styles.prefsRadioSelected]}>
+                      {effectiveMobilityMode === opt.value && <View style={styles.prefsRadioInner} />}
+                    </View>
+                    <Text style={[styles.prefsDropdownLabel, { color: colors.text }]}>{opt.label}</Text>
+                  </Pressable>
+                ))}
+                <View style={styles.prefsDropdownNoteRow}>
+                  <Text style={[styles.prefsDropdownRouteNote, { color: colors.placeholder }]}>For this route only. </Text>
+                  <Pressable onPress={() => { setPrefsDropdownOpen(false); router.navigate("/settings" as never); }}>
+                    <Text style={styles.prefsDropdownNoteLink}>Change permanently in Settings</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : null}
+
+            {/* Start + Preferences — always visible, Start disabled until both endpoints chosen */}
+            <View style={[styles.navCardActions, { backgroundColor: colors.surface }]}>
+              <Pressable
+                style={[styles.navPrefsBtn, { backgroundColor: colors.surface }]}
+                onPress={() => setPrefsDropdownOpen((v) => !v)}
+              >
+                <IconSymbol name="figure.walk" size={15} color="#1cb89a" />
+                <Text style={styles.navPrefsBtnText}>Accessibility</Text>
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.navStartBtn,
+                  (!start || !place || isRouting) && styles.navStartBtnDisabled,
+                ]}
+                disabled={!start || !place || isRouting}
+                onPress={() => {
+                  setNavigationStarted(true);
+                  setShowRoute(true);
+                  keepCenteredSV.value = true;
+                  setKeepCentered(true);
+                }}
+              >
+                {isRouting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <Text style={styles.navStartBtnText}>Start</Text>
+                    <IconSymbol name="arrow.right.to.line" size={16} color="#ffffff" />
+                  </>
+                )}
+              </Pressable>
+            </View>
+          </View>
         </View>
       ) : null}
 
@@ -1037,13 +1163,11 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: "#f2faf8",
   },
   bootScreen: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#f7fafc",
   },
   mapContainer: {
     flex: 1,
@@ -1054,7 +1178,6 @@ const styles = StyleSheet.create({
   mapViewport: {
     overflow: "hidden",
     borderRadius: 14,
-    backgroundColor: "#d8f0ea",
   },
   controlsSection: {
     gap: 8,
@@ -1066,66 +1189,208 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  navBar: {
+  navCard: {
     width: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: "#ffffff",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    borderRadius: 18,
+    overflow: "hidden",
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    elevation: 8,
   },
-  navRows: {
-    flex: 1,
-  },
-  navRow: {
+  navCardHeader: {
+    backgroundColor: "#1cb89a",
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 6,
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
-  navLabel: {
-    width: 40,
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#74b5a5",
-    textTransform: "uppercase",
-  },
-  navValue: {
-    flex: 1,
+  navCardTitle: {
+    color: "#ffffff",
     fontSize: 15,
-    fontWeight: "600",
-    color: "#0a3d30",
+    fontWeight: "700",
+    letterSpacing: 0.3,
   },
-  navValuePlaceholder: {
-    color: "#74b5a5",
-    fontWeight: "500",
-  },
-  navDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: "#e2e8f0",
-  },
-  navClearButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: "#d8f0ea",
+  navCardClose: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.22)",
     alignItems: "center",
     justifyContent: "center",
   },
-  navClearText: {
-    color: "#1cb89a",
-    fontSize: 14,
+  navCardCloseText: {
+    color: "#ffffff",
+    fontSize: 13,
     fontWeight: "700",
   },
+  navCardBody: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 14,
+  },
+  navSwapBtn: {
+    alignSelf: "center",
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  navConnector: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 6,
+    width: 14,
+  },
+  navConnectorDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 2,
+    borderColor: "#1cb89a",
+    backgroundColor: "#ffffff",
+  },
+  navConnectorLine: {
+    flex: 1,
+    width: 2,
+    backgroundColor: "#c3e8e0",
+    marginVertical: 3,
+  },
+  navConnectorPin: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#1cb89a",
+  },
+  navFields: {
+    flex: 1,
+  },
+  navField: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 10,
+    gap: 8,
+  },
+  navFieldText: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  navFieldPlaceholder: {
+    fontWeight: "400",
+  },
+  navFieldDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#e8eef4",
+  },
+  prefsDropdown: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#e8eef4",
+  },
+  prefsDropdownHint: {
+    fontSize: 12,
+    color: "#74b5a5",
+    marginBottom: 8,
+    lineHeight: 16,
+  },
+  prefsDropdownNoteRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    marginTop: 6,
+  },
+  prefsDropdownRouteNote: {
+    fontSize: 11,
+    color: "#b0bec5",
+    fontStyle: "italic",
+    lineHeight: 15,
+  },
+  prefsDropdownNoteLink: {
+    fontSize: 11,
+    color: "#1cb89a",
+    fontStyle: "italic",
+    lineHeight: 15,
+    textDecorationLine: "underline",
+  },
+  prefsDropdownRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 7,
+  },
+  prefsDropdownLabel: {
+    fontSize: 14,
+    fontWeight: "500",
+    color: "#0a3d30",
+  },
+  prefsRadio: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: "#c8d6e5",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  prefsRadioSelected: {
+    borderColor: "#1cb89a",
+  },
+  prefsRadioInner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#1cb89a",
+  },
+  navCardActions: {
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    paddingTop: 4,
+  },
+  navPrefsBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: "#1cb89a",
+  },
+  navPrefsBtnText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#1cb89a",
+  },
+  navStartBtn: {
+    flex: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: "#1cb89a",
+  },
+  navStartBtnDisabled: {
+    opacity: 0.45,
+  },
+  navStartBtnText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#ffffff",
+  },
   navHint: {
-    width: "100%",
     backgroundColor: "rgba(255, 246, 224, 0.96)",
     borderColor: "#e6cf8b",
     borderWidth: 1,
@@ -1141,13 +1406,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "rgba(255,255,255,0.92)",
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
   },
   loadingBadgeText: {
-    color: "#0e5042",
     fontSize: 14,
   },
   errorBadge: {
@@ -1177,84 +1440,86 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "700",
   },
-  overlayZoomText: {
-    fontSize: 26,
-    fontWeight: "300",
-    color: "#0a3d30",
-    lineHeight: 30,
-    textAlign: "center",
-  },
-  compassOverlay: {
+  compassButton: {
     position: "absolute",
-    bottom: 12,
-    left: 12,
+    bottom: 16,
+    right: 14,
     zIndex: 10,
+    width: 44,
+    height: 44,
     alignItems: "center",
-    gap: 8,
+    justifyContent: "center",
   },
   topRowLeft: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    flexShrink: 1,
+    flex: 1,
+    marginRight: 8,
   },
   mapsButton: {
-    backgroundColor: "#eef3f9",
     paddingHorizontal: 10,
     paddingVertical: 9,
     borderRadius: 10,
-    maxWidth: 130,
+    borderWidth: 1,
+    flexShrink: 1,
   },
   mapsButtonText: {
-    color: "#174c8f",
     fontWeight: "700",
     fontSize: 13,
   },
-  topRowActions: {
+  searchRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    width: "100%",
   },
-  searchButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  navigateIcon: {
-    width: 24,
-    height: 24,
-    resizeMode: "contain",
-  },
-  navigateIconActive: {
-    tintColor: "#1cb89a",
-  },
-  rotateResetIcon: {
-    width: 22,
-    height: 22,
-    resizeMode: "contain",
-  },
-  floorIndicator: {
+  searchBar: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    backgroundColor: "#ffffff",
+    gap: 10,
+    borderRadius: 14,
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 24,
+    paddingVertical: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  searchBarText: {
+    flex: 1,
+    fontSize: 15,
+  },
+  searchBarTextActive: {
+    fontWeight: "600",
+  },
+  floorPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: 14,
     borderWidth: 2,
     borderColor: "#1cb89a",
     shadowColor: "#1cb89a",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.18,
-    shadowRadius: 5,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.12,
+    shadowRadius: 3,
+    elevation: 2,
   },
-  floorIndicatorText: {
+  floorPillText: {
     color: "#1cb89a",
     fontWeight: "700",
-    fontSize: 14,
+    fontSize: 13,
+  },
+  compassIcon: {
+    width: 26,
+    height: 26,
+    resizeMode: "contain",
+    tintColor: "#000000",
   },
   floorDropdown: {
     width: "100%",
@@ -1267,10 +1532,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   floorDropdownPill: {
-    backgroundColor: "#ffffff",
     borderRadius: 24,
-    minWidth: 36,
-    paddingHorizontal: 10,
+    minWidth: 48,
+    paddingHorizontal: 14,
     paddingVertical: 6,
     alignItems: "center",
     borderWidth: 2,
@@ -1297,5 +1561,12 @@ const styles = StyleSheet.create({
     left: 12,
     right: 12,
     zIndex: 10,
+  },
+  navPanelOverlay: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    zIndex: 10,
+    gap: 8,
   },
 });
