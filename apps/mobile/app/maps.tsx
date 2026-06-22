@@ -94,6 +94,25 @@ export default function MapsHomeScreen() {
     </Pressable>
   );
 
+  const renderResumeRow = (b: RecentBuilding) => (
+    <Pressable
+      key={b.id}
+      style={[styles.recentRow, styles.resumeRow]}
+      onPress={() => openBuilding(b.id)}
+    >
+      <View style={[styles.recentIcon, styles.resumeIcon]}>
+        <Ionicons name="navigate" size={18} color="#ffffff" />
+      </View>
+      <View style={styles.recentText}>
+        <Text style={styles.recentName} numberOfLines={1}>
+          {b.name}
+        </Text>
+        {b.code ? <Text style={styles.recentCode}>{b.code}</Text> : null}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color="#1cb89a" />
+    </Pressable>
+  );
+
   // Recents minus the cached "continue" building (shown separately above).
   const otherRecents = recents.filter((b) => b.id !== resume?.id);
   // Hold the lists until the (sub-frame) local cache reads settle, so the empty
@@ -136,10 +155,10 @@ export default function MapsHomeScreen() {
           onPress={() => {
             void handleLogout();
           }}
-          hitSlop={8}
+          hitSlop={12}
+          accessibilityLabel="Log out"
         >
-          <Ionicons name="log-out-outline" size={18} color="#1cb89a" />
-          <Text style={styles.logoutText}>Log out</Text>
+          <Ionicons name="log-out-outline" size={22} color="#74b5a5" />
         </Pressable>
       </View>
 
@@ -201,7 +220,7 @@ export default function MapsHomeScreen() {
                 <Text style={styles.sectionLabel}>
                   Continue where you left off
                 </Text>
-                {renderBuildingRow(resume)}
+                {renderResumeRow(resume)}
               </>
             ) : null}
 
@@ -258,18 +277,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   logoutButton: {
-    flexDirection: "row",
+    width: 38,
+    height: 38,
     alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    justifyContent: "center",
+    borderRadius: 19,
     backgroundColor: "#e6f7f3",
-  },
-  logoutText: {
-    color: "#1cb89a",
-    fontWeight: "700",
-    fontSize: 13,
+    borderWidth: 1,
+    borderColor: "#c3e8e0",
   },
   scrollContent: {
     gap: 16,
@@ -280,18 +295,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 10,
     backgroundColor: "#1cb89a",
-    paddingVertical: 16,
-    borderRadius: 14,
+    paddingVertical: 20,
+    borderRadius: 16,
     shadowColor: "#1cb89a",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.32,
+    shadowRadius: 12,
+    elevation: 6,
   },
   scanButtonText: {
     color: "#ffffff",
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: "700",
+    letterSpacing: 0.2,
   },
   codeCard: {
     backgroundColor: "#ffffff",
@@ -397,6 +413,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#e6f7f3",
     alignItems: "center",
     justifyContent: "center",
+  },
+  resumeRow: {
+    borderWidth: 1.5,
+    borderColor: "#c3e8e0",
+  },
+  resumeIcon: {
+    backgroundColor: "#1cb89a",
   },
   recentText: {
     flex: 1,

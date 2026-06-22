@@ -266,7 +266,7 @@ export default function InstructionBanner({
                 style={[styles.prevBtn, { borderColor: accentColor }]}
                 onPress={onPrevStep}
               >
-                <IconSymbol name="chevron.left.forwardslash.chevron.right" size={15} color={accentColor} />
+                <IconSymbol name="arrow.left.to.line" size={17} color={accentColor} />
                 <Text style={[styles.prevBtnText, { color: accentColor }]}>Previous</Text>
               </Pressable>
             ) : null}

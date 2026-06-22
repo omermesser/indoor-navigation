@@ -29,9 +29,16 @@ export function HamburgerMenu() {
     );
   };
 
+  // router.navigate goes to the screen if it exists in the stack, otherwise pushes.
+  // This means pressing "Settings" from within Settings is a no-op — no loop.
+  const go = (path: string) => {
+    closeMenu();
+    setTimeout(() => router.navigate(path as never), 220);
+  };
+
   return (
     <>
-      <Pressable style={styles.triggerButton} onPress={openMenu}>
+      <Pressable style={styles.triggerButton} onPress={openMenu} accessibilityLabel="Menu">
         <IconSymbol name="line.3.horizontal" size={20} color="#1cb89a" />
       </Pressable>
 
@@ -66,39 +73,28 @@ export function HamburgerMenu() {
 
             <View style={styles.divider} />
 
-            <Pressable
-              style={styles.item}
-              onPress={() => {
-                closeMenu();
-                setTimeout(() => router.push("/search"), 220);
-              }}
-            >
+            <Pressable style={styles.item} onPress={() => go("/search")}>
               <IconSymbol name="magnifyingglass" size={22} color="#0a3d30" />
               <Text style={styles.itemText}>Search</Text>
             </Pressable>
 
             <View style={styles.divider} />
 
-            <Pressable
-              style={styles.item}
-              onPress={() => {
-                closeMenu();
-                setTimeout(() => router.push("/(tabs)"), 220);
-              }}
-            >
+            <Pressable style={styles.item} onPress={() => go("/(tabs)")}>
               <IconSymbol name="map" size={22} color="#0a3d30" />
               <Text style={styles.itemText}>Map</Text>
             </Pressable>
 
             <View style={styles.divider} />
 
-            <Pressable
-              style={styles.item}
-              onPress={() => {
-                closeMenu();
-                setTimeout(() => router.push("/settings"), 220);
-              }}
-            >
+            <Pressable style={styles.item} onPress={() => go("/maps")}>
+              <IconSymbol name="building.2" size={22} color="#0a3d30" />
+              <Text style={styles.itemText}>Switch Map</Text>
+            </Pressable>
+
+            <View style={styles.divider} />
+
+            <Pressable style={styles.item} onPress={() => go("/settings")}>
               <IconSymbol name="gearshape" size={22} color="#0a3d30" />
               <Text style={styles.itemText}>Settings</Text>
             </Pressable>
@@ -152,7 +148,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
-    paddingVertical: 16,
+    paddingVertical: 18,
     paddingHorizontal: 8,
   },
   itemText: {

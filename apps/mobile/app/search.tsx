@@ -105,6 +105,14 @@ export default function SearchScreen() {
       ]}
     >
       <View style={styles.topRow}>
+        <Pressable
+          style={styles.backButton}
+          onPress={() => router.back()}
+          hitSlop={8}
+          accessibilityLabel="Go back"
+        >
+          <IconSymbol name="chevron.left" size={20} color="#1cb89a" />
+        </Pressable>
         <Text style={styles.title}>
           {isStartMode ? "Choose a starting point" : "Search"}
         </Text>
@@ -332,16 +340,27 @@ function ResultRow({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: "#f2faf8",
+    backgroundColor: "#f5faf9",
     paddingHorizontal: 16,
   },
   topRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    gap: 10,
     marginBottom: 16,
   },
+  backButton: {
+    width: 38,
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#e6f7f3",
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: "#c3e8e0",
+  },
   title: {
+    flex: 1,
     fontSize: 22,
     fontWeight: "700",
     color: "#0a3d30",

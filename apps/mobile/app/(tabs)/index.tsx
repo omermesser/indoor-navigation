@@ -772,9 +772,9 @@ export default function HomeScreen() {
       ]}
     >
       <View style={styles.controlsSection}>
+        {/* Row 1: building name + hamburger */}
         <View style={styles.controlsTopRow}>
           <View style={styles.topRowLeft}>
-            {/* Building name doubles as a "switch map" affordance (back to home). */}
             <Pressable
               style={styles.mapsButton}
               onPress={() => router.replace("/maps")}
@@ -785,17 +785,6 @@ export default function HomeScreen() {
               </Text>
             </Pressable>
 
-            <Pressable style={styles.floorIndicator} onPress={toggleFloorPicker}>
-              <Text style={styles.floorIndicatorText}>{floor?.name ?? "—"}</Text>
-              <IconSymbol
-                name={floorPickerExpanded ? "chevron.up" : "chevron.down"}
-                size={16}
-                color="#1cb89a"
-              />
-            </Pressable>
-
-            {/* Only warn once the refresh has settled — never while a request is
-                still in flight (otherwise the ⚠ flashes on every launch). */}
             {loadSettled ? (
               <StaleDataBadge
                 usingCachedData={usingCachedData}
@@ -805,21 +794,48 @@ export default function HomeScreen() {
             ) : null}
           </View>
 
-          <View style={styles.topRowActions}>
-            <Pressable
-              style={styles.searchButton}
-              onPress={() => setNavPanelOpen((v) => !v)}
-              accessibilityLabel="Open navigation panel"
-            >
-              <Image
-                source={require("../../assets/images/navigate-icon.png")}
-                style={[styles.navigateIcon, navPanelOpen && styles.navigateIconActive]}
-              />
-            </Pressable>
-            <HamburgerMenu />
-          </View>
+          <HamburgerMenu />
         </View>
 
+        {/* Row 2: search bar + floor pill (hidden during turn-by-turn) */}
+        {currentInstruction === null ? (
+          <View style={styles.searchRow}>
+            <Pressable
+              style={styles.searchBar}
+              onPress={() => {
+                if (floorPickerExpanded) closeFloorPicker();
+                router.push("/search");
+              }}
+              accessibilityLabel="Search destination"
+            >
+              <IconSymbol name="magnifyingglass" size={17} color="#74b5a5" />
+              <Text
+                style={[styles.searchBarText, !!place && styles.searchBarTextActive]}
+                numberOfLines={1}
+              >
+                {place?.name ?? "Where to?"}
+              </Text>
+              {place ? (
+                <Pressable hitSlop={10} onPress={clearNavigation}>
+                  <IconSymbol name="xmark.circle.fill" size={17} color="#74b5a5" />
+                </Pressable>
+              ) : null}
+            </Pressable>
+
+            {floors.length > 1 ? (
+              <Pressable style={styles.floorPill} onPress={toggleFloorPicker}>
+                <Text style={styles.floorPillText} numberOfLines={1}>{floor?.name ?? "—"}</Text>
+                <IconSymbol
+                  name={floorPickerExpanded ? "chevron.up" : "chevron.down"}
+                  size={12}
+                  color="#1cb89a"
+                />
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Floor dropdown — expands below the search row */}
         {floors.length > 1 ? (
           <Animated.View
             style={[
@@ -847,74 +863,12 @@ export default function HomeScreen() {
                   }}
                 >
                   <Text style={[styles.floorDropdownPillText, f.id === floor?.id && styles.floorDropdownPillTextActive]}>
-                    {String(f.level)}
+                    {f.name}
                   </Text>
                 </Pressable>
               ))}
             </ScrollView>
           </Animated.View>
-        ) : null}
-
-        {navPanelOpen && currentInstruction === null ? (
-          <View style={styles.navBar}>
-            <View style={styles.navRows}>
-              <Pressable
-                style={styles.navRow}
-                onPress={() =>
-                  router.push({ pathname: "/search", params: { mode: "start" } })
-                }
-              >
-                <Text style={styles.navLabel}>From</Text>
-                <Text
-                  style={[styles.navValue, !start && styles.navValuePlaceholder]}
-                  numberOfLines={1}
-                >
-                  {start?.name ?? "Choose starting point"}
-                </Text>
-                <Pressable hitSlop={8} onPress={() => router.push("/scan")}>
-                  <IconSymbol name="qrcode.viewfinder" size={19} color="#74b5a5" />
-                </Pressable>
-              </Pressable>
-              <View style={styles.navDivider} />
-              <Pressable
-                style={styles.navRow}
-                onPress={() => router.push("/search")}
-              >
-                <Text style={styles.navLabel}>To</Text>
-                <Text
-                  style={[styles.navValue, !place && styles.navValuePlaceholder]}
-                  numberOfLines={1}
-                >
-                  {place?.name ?? "Choose destination"}
-                </Text>
-              </Pressable>
-            </View>
-            {(start || place) && (
-              <Pressable
-                style={styles.navClearButton}
-                hitSlop={8}
-                onPress={clearNavigation}
-              >
-                <Text style={styles.navClearText}>✕</Text>
-              </Pressable>
-            )}
-          </View>
-        ) : null}
-
-        {preparingRoutes ? (
-          <View style={styles.navHint}>
-            <Text style={styles.navHintText}>
-              Preparing routes — loading floors…
-            </Text>
-          </View>
-        ) : null}
-
-        {noRouteFound ? (
-          <View style={styles.navHint}>
-            <Text style={styles.navHintText}>
-              No route found between these points.
-            </Text>
-          </View>
         ) : null}
 
         {status === "loading" ? (
@@ -960,22 +914,12 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.mapContainer}>
-        <View style={styles.compassOverlay}>
-          <Pressable style={styles.overlayZoomButton} onPress={() => zoomByButton(ZOOM_BUTTON_FACTOR)}>
-            <Text style={styles.overlayZoomText}>+</Text>
-          </Pressable>
-
-          <Pressable style={styles.overlayZoomButton} onPress={() => zoomByButton(1 / ZOOM_BUTTON_FACTOR)}>
-            <Text style={styles.overlayZoomText}>−</Text>
-          </Pressable>
-
-          <Pressable style={styles.overlayZoomButton} onPress={resetView}>
-            <Image
-              source={require("../../assets/images/cardinal-point.png")}
-              style={styles.rotateResetIcon}
-            />
-          </Pressable>
-        </View>
+        <Pressable style={styles.compassButton} onPress={resetView} accessibilityLabel="Reset map orientation">
+          <Image
+            source={require("../../assets/images/cardinal-point.png")}
+            style={styles.compassIcon}
+          />
+        </Pressable>
 
         <GestureDetector gesture={mapGesture}>
           <View
@@ -1030,6 +974,76 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
+      {navPanelOpen && currentInstruction === null ? (
+        <View style={[styles.navPanelOverlay, { bottom: insets.bottom + 12 }]}>
+          {preparingRoutes ? (
+            <View style={styles.navHint}>
+              <Text style={styles.navHintText}>
+                Preparing routes — loading floors…
+              </Text>
+            </View>
+          ) : null}
+          {noRouteFound ? (
+            <View style={styles.navHint}>
+              <Text style={styles.navHintText}>
+                No route found between these points.
+              </Text>
+            </View>
+          ) : null}
+          <View style={styles.navCard}>
+            {/* Teal header row */}
+            <View style={styles.navCardHeader}>
+              <Text style={styles.navCardTitle}>Directions</Text>
+              <Pressable style={styles.navCardClose} hitSlop={10} onPress={clearNavigation}>
+                <Text style={styles.navCardCloseText}>✕</Text>
+              </Pressable>
+            </View>
+
+            {/* Fields */}
+            <View style={styles.navCardBody}>
+              {/* Dot–line–pin connector */}
+              <View style={styles.navConnector}>
+                <View style={styles.navConnectorDot} />
+                <View style={styles.navConnectorLine} />
+                <View style={styles.navConnectorPin} />
+              </View>
+
+              {/* From / To fields */}
+              <View style={styles.navFields}>
+                <Pressable
+                  style={styles.navField}
+                  onPress={() => router.push({ pathname: "/search", params: { mode: "start" } })}
+                >
+                  <Text
+                    style={[styles.navFieldText, !start && styles.navFieldPlaceholder]}
+                    numberOfLines={1}
+                  >
+                    {start?.name ?? "Choose starting point"}
+                  </Text>
+                  <Pressable hitSlop={10} onPress={() => router.push("/scan")}>
+                    <IconSymbol name="qrcode.viewfinder" size={19} color="#74b5a5" />
+                  </Pressable>
+                </Pressable>
+
+                <View style={styles.navFieldDivider} />
+
+                <Pressable
+                  style={styles.navField}
+                  onPress={() => router.push("/search")}
+                >
+                  <Text
+                    style={[styles.navFieldText, !place && styles.navFieldPlaceholder]}
+                    numberOfLines={1}
+                  >
+                    {place?.name ?? "Choose destination"}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </View>
+      ) : null}
+
     </View>
   );
 }
@@ -1066,66 +1080,101 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  navBar: {
+  navCard: {
     width: "100%",
+    borderRadius: 18,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    elevation: 8,
+  },
+  navCardHeader: {
+    backgroundColor: "#1cb89a",
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    backgroundColor: "#ffffff",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
-  navRows: {
+  navCardTitle: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "700",
+    letterSpacing: 0.3,
+  },
+  navCardClose: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.22)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  navCardCloseText: {
+    color: "#ffffff",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  navCardBody: {
+    backgroundColor: "#ffffff",
+    flexDirection: "row",
+    alignItems: "stretch",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 14,
+  },
+  navConnector: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 6,
+    width: 14,
+  },
+  navConnectorDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 2,
+    borderColor: "#1cb89a",
+    backgroundColor: "#ffffff",
+  },
+  navConnectorLine: {
+    flex: 1,
+    width: 2,
+    backgroundColor: "#c3e8e0",
+    marginVertical: 3,
+  },
+  navConnectorPin: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#1cb89a",
+  },
+  navFields: {
     flex: 1,
   },
-  navRow: {
+  navField: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 6,
+    paddingVertical: 10,
+    gap: 8,
   },
-  navLabel: {
-    width: 40,
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#74b5a5",
-    textTransform: "uppercase",
-  },
-  navValue: {
+  navFieldText: {
     flex: 1,
     fontSize: 15,
     fontWeight: "600",
     color: "#0a3d30",
   },
-  navValuePlaceholder: {
+  navFieldPlaceholder: {
     color: "#74b5a5",
-    fontWeight: "500",
+    fontWeight: "400",
   },
-  navDivider: {
+  navFieldDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: "#e2e8f0",
-  },
-  navClearButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: "#d8f0ea",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  navClearText: {
-    color: "#1cb89a",
-    fontSize: 14,
-    fontWeight: "700",
+    backgroundColor: "#e8eef4",
   },
   navHint: {
-    width: "100%",
     backgroundColor: "rgba(255, 246, 224, 0.96)",
     borderColor: "#e6cf8b",
     borderWidth: 1,
@@ -1177,111 +1226,93 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "700",
   },
-  overlayZoomText: {
-    fontSize: 22,
-    fontWeight: "500",
-    color: "#1cb89a",
-    lineHeight: 26,
-    textAlign: "center",
-  },
-  overlayZoomButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.95)",
+  compassButton: {
+    position: "absolute",
+    bottom: 16,
+    right: 14,
+    zIndex: 10,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#1cb89a",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 3,
-    borderWidth: 1,
-    borderColor: "#d0ede8",
-  },
-  compassOverlay: {
-    position: "absolute",
-    bottom: 12,
-    left: 12,
-    zIndex: 10,
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(245,250,249,0.85)",
-    borderRadius: 14,
-    padding: 6,
-    borderWidth: 1,
-    borderColor: "#d0ede8",
   },
   topRowLeft: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    flexShrink: 1,
+    flex: 1,
+    marginRight: 8,
   },
   mapsButton: {
     backgroundColor: "#e6f7f3",
     paddingHorizontal: 10,
     paddingVertical: 9,
     borderRadius: 10,
-    maxWidth: 130,
     borderWidth: 1,
     borderColor: "#c3e8e0",
+    flexShrink: 1,
   },
   mapsButtonText: {
     color: "#0a6b57",
     fontWeight: "700",
     fontSize: 13,
   },
-  topRowActions: {
+  searchRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    width: "100%",
   },
-  searchButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#e6f7f3",
-    borderWidth: 1,
-    borderColor: "#c3e8e0",
-  },
-  navigateIcon: {
-    width: 22,
-    height: 22,
-    resizeMode: "contain",
-    tintColor: "#74b5a5",
-  },
-  navigateIconActive: {
-    tintColor: "#1cb89a",
-  },
-  rotateResetIcon: {
-    width: 20,
-    height: 20,
-    resizeMode: "contain",
-    tintColor: "#1cb89a",
-  },
-  floorIndicator: {
+  searchBar: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 10,
     backgroundColor: "#ffffff",
+    borderRadius: 14,
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 24,
+    paddingVertical: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  searchBarText: {
+    flex: 1,
+    fontSize: 15,
+    color: "#74b5a5",
+  },
+  searchBarTextActive: {
+    color: "#0a3d30",
+    fontWeight: "600",
+  },
+  floorPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#ffffff",
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: 14,
     borderWidth: 2,
     borderColor: "#1cb89a",
     shadowColor: "#1cb89a",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.18,
-    shadowRadius: 5,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.12,
+    shadowRadius: 3,
+    elevation: 2,
   },
-  floorIndicatorText: {
+  floorPillText: {
     color: "#1cb89a",
     fontWeight: "700",
-    fontSize: 14,
+    fontSize: 13,
+  },
+  compassIcon: {
+    width: 26,
+    height: 26,
+    resizeMode: "contain",
+    tintColor: "#000000",
   },
   floorDropdown: {
     width: "100%",
@@ -1296,8 +1327,8 @@ const styles = StyleSheet.create({
   floorDropdownPill: {
     backgroundColor: "#ffffff",
     borderRadius: 24,
-    minWidth: 36,
-    paddingHorizontal: 10,
+    minWidth: 48,
+    paddingHorizontal: 14,
     paddingVertical: 6,
     alignItems: "center",
     borderWidth: 2,
@@ -1324,5 +1355,12 @@ const styles = StyleSheet.create({
     left: 12,
     right: 12,
     zIndex: 10,
+  },
+  navPanelOverlay: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    zIndex: 10,
+    gap: 8,
   },
 });
