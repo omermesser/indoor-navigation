@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -13,6 +13,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import type { SearchResult } from "@indoor/map-types";
 
 import { IconSymbol } from "@/components/ui/icon-symbol";
@@ -64,7 +66,7 @@ export default function SearchScreen() {
     isIdle ? activeFilter : null,
     buildingScope,
   );
-  const { recents, addRecent } = useRecentSearches();
+  const { recents, addRecent, removeRecent, clearAll } = useRecentSearches();
   const { favorites, isFavorite, toggleFavorite } = useFavorites();
 
   const { setPlace, setStart } = useSelectedPlace();
@@ -253,15 +255,21 @@ export default function SearchScreen() {
 
           {isIdle && !activeFilter && recents.length > 0 && (
             <View style={styles.listContainer}>
-              <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Recents</Text>
+              <View style={styles.recentsHeader}>
+                <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Recents</Text>
+                <Pressable onPress={clearAll} hitSlop={8}>
+                  <Text style={[styles.clearAllText, { color: colors.accent }]}>Clear</Text>
+                </Pressable>
+              </View>
               <FlatList
                 data={recents}
                 keyboardShouldPersistTaps="handled"
                 keyExtractor={(item) => `recent:${item.kind}:${item.id}`}
                 renderItem={({ item }) => (
-                  <ResultRow
+                  <SwipeableResultRow
                     item={item}
                     onPress={() => handleSelect(item)}
+                    onDelete={() => removeRecent(item.id, item.kind)}
                     isFavorite={isFavorite(item)}
                     onToggleFavorite={() => toggleFavorite(item)}
                     colors={colors}
@@ -339,6 +347,63 @@ function ResultRow({
         />
       </Pressable>
     </Pressable>
+  );
+}
+
+const AUTO_CLOSE_MS = 5000;
+
+function SwipeableResultRow({
+  item,
+  onPress,
+  onDelete,
+  isFavorite,
+  onToggleFavorite,
+  colors,
+}: {
+  item: SearchResult;
+  onPress: () => void;
+  onDelete: () => void;
+  isFavorite: boolean;
+  onToggleFavorite: () => void;
+  colors: ReturnType<typeof useTheme>["colors"];
+}) {
+  const swipeRef = useRef<ComponentRef<typeof ReanimatedSwipeable>>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [actionsVisible, setActionsVisible] = useState(true);
+
+  useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+  }, []);
+
+  return (
+    <ReanimatedSwipeable
+      ref={swipeRef}
+      renderRightActions={() => (
+        <Pressable style={[styles.deleteAction, !actionsVisible && { opacity: 0 }]} onPress={onDelete}>
+          <Ionicons name="trash-outline" size={20} color="#fff" />
+        </Pressable>
+      )}
+      friction={2}
+      rightThreshold={40}
+      onSwipeableOpen={() => {
+        timerRef.current = setTimeout(() => {
+          setActionsVisible(false);
+          swipeRef.current?.close();
+        }, AUTO_CLOSE_MS);
+      }}
+      onSwipeableClose={() => {
+        if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+        setActionsVisible(true);
+      }}
+    >
+      <ResultRow
+        item={item}
+        onPress={onPress}
+        isFavorite={isFavorite}
+        onToggleFavorite={onToggleFavorite}
+        colors={colors}
+      />
+    </ReanimatedSwipeable>
   );
 }
 
@@ -493,5 +558,22 @@ const styles = StyleSheet.create({
     marginTop: 16,
     textAlign: "center",
     fontSize: 14,
+  },
+  recentsHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  clearAllText: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  deleteAction: {
+    backgroundColor: "#e53935",
+    justifyContent: "center",
+    alignItems: "center",
+    width: 64,
+    marginLeft: 8,
   },
 });

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 
 import { useAuth } from "@/src/auth/auth-context";
 import { useSelectedBuilding } from "@/src/context/selected-building-context";
@@ -23,12 +24,134 @@ import { fetchBuildingByCode } from "@/src/api/maps-client";
 import { loadCachedBuilding } from "@/src/hooks/use-map-bootstrap";
 import { useTheme } from "@/src/hooks/use-theme";
 
+const AUTO_CLOSE_MS = 5000;
+
+type Colors = ReturnType<typeof useTheme>["colors"];
+
+function BuildingRow({
+  b,
+  colors,
+  onPress,
+  onDelete,
+}: {
+  b: RecentBuilding;
+  colors: Colors;
+  onPress: () => void;
+  onDelete: () => void;
+}) {
+  const swipeRef = useRef<ComponentRef<typeof ReanimatedSwipeable>>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [actionsVisible, setActionsVisible] = useState(true);
+
+  useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+  }, []);
+
+  return (
+    <ReanimatedSwipeable
+      ref={swipeRef}
+      renderRightActions={() => (
+        <Pressable style={[styles.deleteAction, !actionsVisible && { opacity: 0 }]} onPress={onDelete}>
+          <Ionicons name="trash-outline" size={20} color="#fff" />
+        </Pressable>
+      )}
+      friction={2}
+      rightThreshold={40}
+      onSwipeableOpen={() => {
+        timerRef.current = setTimeout(() => {
+          setActionsVisible(false);
+          swipeRef.current?.close();
+        }, AUTO_CLOSE_MS);
+      }}
+      onSwipeableClose={() => {
+        if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+        setActionsVisible(true);
+      }}
+    >
+      <Pressable
+        style={[styles.recentRow, { backgroundColor: colors.surface }]}
+        onPress={onPress}
+      >
+        <View style={[styles.recentIcon, { backgroundColor: colors.surfaceAlt }]}>
+          <Ionicons name="business-outline" size={20} color={colors.accent} />
+        </View>
+        <View style={styles.recentText}>
+          <Text style={[styles.recentName, { color: colors.text }]} numberOfLines={1}>
+            {b.name}
+          </Text>
+          {b.code ? <Text style={[styles.recentCode, { color: colors.textMuted }]}>{b.code}</Text> : null}
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+      </Pressable>
+    </ReanimatedSwipeable>
+  );
+}
+
+function ResumeRow({
+  b,
+  colors,
+  onPress,
+  onDelete,
+}: {
+  b: RecentBuilding;
+  colors: Colors;
+  onPress: () => void;
+  onDelete: () => void;
+}) {
+  const swipeRef = useRef<ComponentRef<typeof ReanimatedSwipeable>>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [actionsVisible, setActionsVisible] = useState(true);
+
+  useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+  }, []);
+
+  return (
+    <ReanimatedSwipeable
+      ref={swipeRef}
+      renderRightActions={() => (
+        <Pressable style={[styles.deleteAction, !actionsVisible && { opacity: 0 }]} onPress={onDelete}>
+          <Ionicons name="trash-outline" size={20} color="#fff" />
+        </Pressable>
+      )}
+      friction={2}
+      rightThreshold={40}
+      onSwipeableOpen={() => {
+        timerRef.current = setTimeout(() => {
+          setActionsVisible(false);
+          swipeRef.current?.close();
+        }, AUTO_CLOSE_MS);
+      }}
+      onSwipeableClose={() => {
+        if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+        setActionsVisible(true);
+      }}
+    >
+      <Pressable
+        style={[styles.recentRow, styles.resumeRow, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        onPress={onPress}
+      >
+        <View style={[styles.recentIcon, styles.resumeIcon]}>
+          <Ionicons name="navigate" size={18} color="#ffffff" />
+        </View>
+        <View style={styles.recentText}>
+          <Text style={[styles.recentName, { color: colors.text }]} numberOfLines={1}>
+            {b.name}
+          </Text>
+          {b.code ? <Text style={[styles.recentCode, { color: colors.textMuted }]}>{b.code}</Text> : null}
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.accent} />
+      </Pressable>
+    </ReanimatedSwipeable>
+  );
+}
+
 export default function MapsHomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, signOut } = useAuth();
   const { setSelectedBuildingId } = useSelectedBuilding();
-  const { recents, loaded: recentsLoaded, refresh } = useRecentBuildings();
+  const { recents, loaded: recentsLoaded, refresh, removeRecent } = useRecentBuildings();
   const { colors } = useTheme();
 
   const [code, setCode] = useState("");
@@ -69,44 +192,6 @@ export default function MapsHomeScreen() {
     await signOut();
     router.replace("/login");
   };
-
-  const renderBuildingRow = (b: RecentBuilding) => (
-    <Pressable
-      key={b.id}
-      style={[styles.recentRow, { backgroundColor: colors.surface }]}
-      onPress={() => openBuilding(b.id)}
-    >
-      <View style={[styles.recentIcon, { backgroundColor: colors.surfaceAlt }]}>
-        <Ionicons name="business-outline" size={20} color={colors.accent} />
-      </View>
-      <View style={styles.recentText}>
-        <Text style={[styles.recentName, { color: colors.text }]} numberOfLines={1}>
-          {b.name}
-        </Text>
-        {b.code ? <Text style={[styles.recentCode, { color: colors.textMuted }]}>{b.code}</Text> : null}
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-    </Pressable>
-  );
-
-  const renderResumeRow = (b: RecentBuilding) => (
-    <Pressable
-      key={b.id}
-      style={[styles.recentRow, styles.resumeRow, { backgroundColor: colors.surface, borderColor: colors.border }]}
-      onPress={() => openBuilding(b.id)}
-    >
-      <View style={[styles.recentIcon, styles.resumeIcon]}>
-        <Ionicons name="navigate" size={18} color="#ffffff" />
-      </View>
-      <View style={styles.recentText}>
-        <Text style={[styles.recentName, { color: colors.text }]} numberOfLines={1}>
-          {b.name}
-        </Text>
-        {b.code ? <Text style={[styles.recentCode, { color: colors.textMuted }]}>{b.code}</Text> : null}
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.accent} />
-    </Pressable>
-  );
 
   const otherRecents = recents.filter((b) => b.id !== resume?.id);
   const cacheReady = recentsLoaded && resumeLoaded;
@@ -208,7 +293,15 @@ export default function MapsHomeScreen() {
                 <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
                   Continue where you left off
                 </Text>
-                {renderResumeRow(resume)}
+                <ResumeRow
+                  b={resume}
+                  colors={colors}
+                  onPress={() => openBuilding(resume.id)}
+                  onDelete={() => {
+                    setResume(null);
+                    void removeRecent(resume.id);
+                  }}
+                />
               </>
             ) : null}
 
@@ -218,7 +311,15 @@ export default function MapsHomeScreen() {
                 <Text style={[styles.sectionCaption, { color: colors.textMuted }]}>
                   Opening another map needs a connection.
                 </Text>
-                {otherRecents.map((b) => renderBuildingRow(b))}
+                {otherRecents.map((b) => (
+                  <BuildingRow
+                    key={b.id}
+                    b={b}
+                    colors={colors}
+                    onPress={() => openBuilding(b.id)}
+                    onDelete={() => void removeRecent(b.id)}
+                  />
+                ))}
               </>
             ) : null}
 
@@ -401,5 +502,13 @@ const styles = StyleSheet.create({
   recentCode: {
     fontSize: 12,
     marginTop: 2,
+  },
+  deleteAction: {
+    backgroundColor: "#e53935",
+    justifyContent: "center",
+    alignItems: "center",
+    width: 72,
+    borderRadius: 12,
+    marginLeft: 8,
   },
 });

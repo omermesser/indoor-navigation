@@ -38,6 +38,7 @@ export function useRecentBuildings(): {
   /** False until the first AsyncStorage read completes (for a loading state). */
   loaded: boolean;
   refresh: () => void;
+  removeRecent: (id: string) => Promise<void>;
 } {
   const [recents, setRecents] = useState<RecentBuilding[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -55,5 +56,17 @@ export function useRecentBuildings(): {
     refresh();
   }, [refresh]);
 
-  return { recents, loaded, refresh };
+  const removeRecent = useCallback(async (id: string) => {
+    try {
+      const raw = await AsyncStorage.getItem(STORAGE_KEY);
+      const prev: RecentBuilding[] = raw ? JSON.parse(raw) : [];
+      const next = prev.filter((b) => b.id !== id);
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      setRecents(next);
+    } catch {
+      // Best-effort.
+    }
+  }, []);
+
+  return { recents, loaded, refresh, removeRecent };
 }

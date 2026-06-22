@@ -8,6 +8,8 @@ const MAX_RECENTS = 5;
 export function useRecentSearches(): {
   recents: SearchResult[];
   addRecent: (result: SearchResult) => void;
+  removeRecent: (id: string, kind: string) => void;
+  clearAll: () => void;
 } {
   const [recents, setRecents] = useState<SearchResult[]>([]);
 
@@ -35,5 +37,18 @@ export function useRecentSearches(): {
     });
   }, []);
 
-  return { recents, addRecent };
+  const removeRecent = useCallback((id: string, kind: string) => {
+    setRecents((prev) => {
+      const next = prev.filter((r) => !(r.id === id && r.kind === kind));
+      void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const clearAll = useCallback(() => {
+    setRecents([]);
+    void AsyncStorage.removeItem(STORAGE_KEY);
+  }, []);
+
+  return { recents, addRecent, removeRecent, clearAll };
 }
