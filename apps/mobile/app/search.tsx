@@ -23,6 +23,7 @@ import { useRecentSearches } from "@/src/hooks/use-recent-searches";
 import { useFavorites } from "@/src/hooks/use-favorites";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
 import { useSelectedBuilding } from "@/src/context/selected-building-context";
+import { useTheme } from "@/src/hooks/use-theme";
 
 type Tab = "all" | "favorites";
 
@@ -32,14 +33,15 @@ const FILTERS: {
   image: ImageSourcePropType;
   color: string;
   bg: string;
+  darkBg: string;
   tintColor?: string;
 }[] = [
-  { tag: "food", label: "Food", image: require("@/assets/images/food-icon.png"), color: "#E63333", bg: "#FFF0F0" },
-  { tag: "parking", label: "Parking", image: require("@/assets/images/parking-icon.png"), color: "#1560CC", bg: "#E8F0FF" },
-  { tag: "departments", label: "Departments", image: require("@/assets/images/departments-icon.png"), color: "#1A3080", bg: "#E8EEFF" },
-  { tag: "rooms", label: "Rooms", image: require("@/assets/images/rooms-icon.png"), color: "#7A8FA6", bg: "#F0F4F8" },
-  { tag: "labs", label: "Labs", image: require("@/assets/images/labs-icon.png"), color: "#C41E3A", bg: "#FFF0F2" },
-  { tag: "information", label: "Information", image: require("@/assets/images/info-icon.png"), color: "#FF9500", bg: "#FFF5E8", tintColor: "#FF9500" },
+  { tag: "food",        label: "Food",        image: require("@/assets/images/food-icon.png"),        color: "#E63333", bg: "#FFF0F0", darkBg: "#2a1010" },
+  { tag: "parking",     label: "Parking",     image: require("@/assets/images/parking-icon.png"),     color: "#1560CC", bg: "#E8F0FF", darkBg: "#0d1a30" },
+  { tag: "departments", label: "Departments", image: require("@/assets/images/departments-icon.png"), color: "#1A3080", bg: "#E8EEFF", darkBg: "#0d1428" },
+  { tag: "rooms",       label: "Rooms",       image: require("@/assets/images/rooms-icon.png"),       color: "#7A8FA6", bg: "#F0F4F8", darkBg: "#1a2230" },
+  { tag: "labs",        label: "Labs",        image: require("@/assets/images/labs-icon.png"),        color: "#C41E3A", bg: "#FFF0F2", darkBg: "#2a1015" },
+  { tag: "information", label: "Information", image: require("@/assets/images/info-icon.png"),        color: "#FF9500", bg: "#FFF5E8", darkBg: "#2a1f08", tintColor: "#FF9500" },
 ];
 
 export default function SearchScreen() {
@@ -50,6 +52,7 @@ export default function SearchScreen() {
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<Tab>("all");
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
+  const { colors, scheme } = useTheme();
 
   const isIdle = query.trim().length < 2;
 
@@ -77,7 +80,6 @@ export default function SearchScreen() {
   }
 
   function placeFrom(result: SearchResult) {
-    // Search is scoped to the open map, so results belong to the current building.
     return {
       id: result.id,
       kind: result.kind,
@@ -101,30 +103,30 @@ export default function SearchScreen() {
     <View
       style={[
         styles.screen,
-        { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 },
+        { backgroundColor: colors.bg, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 },
       ]}
     >
       <View style={styles.topRow}>
         <Pressable
-          style={styles.backButton}
+          style={[styles.backButton, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
           onPress={() => router.back()}
           hitSlop={8}
           accessibilityLabel="Go back"
         >
-          <IconSymbol name="chevron.left" size={20} color="#1cb89a" />
+          <IconSymbol name="chevron.left" size={20} color={colors.accent} />
         </Pressable>
-        <Text style={styles.title}>
+        <Text style={[styles.title, { color: colors.text }]}>
           {isStartMode ? "Choose a starting point" : "Search"}
         </Text>
         <HamburgerMenu />
       </View>
 
-      <View style={styles.searchBarContainer}>
-        <IconSymbol name="magnifyingglass" size={18} color="#74b5a5" />
+      <View style={[styles.searchBarContainer, { backgroundColor: colors.surface }]}>
+        <IconSymbol name="magnifyingglass" size={18} color={colors.textMuted} />
         <TextInput
-          style={styles.searchInput}
+          style={[styles.searchInput, { color: colors.text }]}
           placeholder={isStartMode ? "Search starting point" : "Search"}
-          placeholderTextColor="#74b5a5"
+          placeholderTextColor={colors.textMuted}
           autoFocus
           value={query}
           onChangeText={setQuery}
@@ -134,10 +136,10 @@ export default function SearchScreen() {
       {/* Tab bar */}
       <View style={styles.tabRow}>
         <Pressable
-          style={[styles.tab, activeTab === "all" && styles.tabActive]}
+          style={[styles.tab, { backgroundColor: colors.accentBg }, activeTab === "all" && styles.tabActive]}
           onPress={() => setActiveTab("all")}
         >
-          <Text style={[styles.tabText, activeTab === "all" && styles.tabTextActive]}>
+          <Text style={[styles.tabText, { color: colors.textMuted }, activeTab === "all" && styles.tabTextActive]}>
             All
           </Text>
         </Pressable>
@@ -170,13 +172,11 @@ export default function SearchScreen() {
       >
         {FILTERS.map((f) => {
           const active = activeFilter === f.tag;
+          const chipBg = active ? f.color : (scheme === "dark" ? f.darkBg : f.bg);
           return (
             <Pressable
               key={f.tag}
-              style={[
-                styles.filterChip,
-                { backgroundColor: active ? f.color : f.bg },
-              ]}
+              style={[styles.filterChip, { backgroundColor: chipBg }]}
               onPress={() => toggleFilter(f.tag)}
             >
               <Image
@@ -186,12 +186,7 @@ export default function SearchScreen() {
                   f.tintColor ? { tintColor: active ? "#ffffff" : f.tintColor } : undefined,
                 ]}
               />
-              <Text
-                style={[
-                  styles.filterLabel,
-                  { color: active ? "#ffffff" : f.color },
-                ]}
-              >
+              <Text style={[styles.filterLabel, { color: active ? "#ffffff" : f.color }]}>
                 {f.label}
               </Text>
             </Pressable>
@@ -212,10 +207,11 @@ export default function SearchScreen() {
                 onPress={() => handleSelect(item)}
                 isFavorite={isFavorite(item)}
                 onToggleFavorite={() => toggleFavorite(item)}
+                colors={colors}
               />
             )}
             ListEmptyComponent={
-              <Text style={styles.emptyText}>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
                 {activeFilter ? "No favorites match this filter" : "No favorites yet"}
               </Text>
             }
@@ -226,13 +222,13 @@ export default function SearchScreen() {
       {activeTab === "all" && (
         <>
           {query.trim().length === 1 && (
-            <Text style={styles.hintText}>Type at least 2 characters to search</Text>
+            <Text style={[styles.hintText, { color: colors.textMuted }]}>Type at least 2 characters to search</Text>
           )}
 
           {isIdle && activeFilter && (
             <View style={styles.listContainer}>
               {tagStatus === "loading" ? (
-                <ActivityIndicator size="small" color="#1cb89a" style={styles.loader} />
+                <ActivityIndicator size="small" color={colors.accent} style={styles.loader} />
               ) : (
                 <FlatList
                   data={tagResults}
@@ -244,10 +240,11 @@ export default function SearchScreen() {
                       onPress={() => handleSelect(item)}
                       isFavorite={isFavorite(item)}
                       onToggleFavorite={() => toggleFavorite(item)}
+                      colors={colors}
                     />
                   )}
                   ListEmptyComponent={
-                    <Text style={styles.emptyText}>No places found</Text>
+                    <Text style={[styles.emptyText, { color: colors.textMuted }]}>No places found</Text>
                   }
                 />
               )}
@@ -256,7 +253,7 @@ export default function SearchScreen() {
 
           {isIdle && !activeFilter && recents.length > 0 && (
             <View style={styles.listContainer}>
-              <Text style={styles.sectionLabel}>Recents</Text>
+              <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Recents</Text>
               <FlatList
                 data={recents}
                 keyboardShouldPersistTaps="handled"
@@ -267,6 +264,7 @@ export default function SearchScreen() {
                     onPress={() => handleSelect(item)}
                     isFavorite={isFavorite(item)}
                     onToggleFavorite={() => toggleFavorite(item)}
+                    colors={colors}
                   />
                 )}
               />
@@ -274,7 +272,7 @@ export default function SearchScreen() {
           )}
 
           {!isIdle && status === "loading" && (
-            <ActivityIndicator size="small" color="#1cb89a" style={styles.loader} />
+            <ActivityIndicator size="small" color={colors.accent} style={styles.loader} />
           )}
 
           {!isIdle && (status === "success" || status === "error") && (
@@ -289,10 +287,11 @@ export default function SearchScreen() {
                   onPress={() => handleSelect(item)}
                   isFavorite={isFavorite(item)}
                   onToggleFavorite={() => toggleFavorite(item)}
+                  colors={colors}
                 />
               )}
               ListEmptyComponent={
-                <Text style={styles.emptyText}>
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
                   {activeFilter ? "No results match this filter" : "No results found"}
                 </Text>
               }
@@ -309,20 +308,26 @@ function ResultRow({
   onPress,
   isFavorite,
   onToggleFavorite,
+  colors,
 }: {
   item: SearchResult;
   onPress: () => void;
   isFavorite: boolean;
   onToggleFavorite: () => void;
+  colors: ReturnType<typeof useTheme>["colors"];
 }) {
   return (
     <Pressable
-      style={({ pressed }) => [styles.resultRow, pressed && styles.resultRowPressed]}
+      style={({ pressed }) => [
+        styles.resultRow,
+        { borderBottomColor: colors.borderSubtle },
+        pressed && styles.resultRowPressed,
+      ]}
       onPress={onPress}
     >
       <View style={styles.resultRowContent}>
-        <Text style={styles.resultName}>{item.name}</Text>
-        <Text style={styles.resultMeta}>
+        <Text style={[styles.resultName, { color: colors.text }]}>{item.name}</Text>
+        <Text style={[styles.resultMeta, { color: colors.textSecondary }]}>
           {item.buildingName} · {item.floorName}
         </Text>
       </View>
@@ -330,7 +335,7 @@ function ResultRow({
         <IconSymbol
           name={isFavorite ? "star.fill" : "star"}
           size={20}
-          color={isFavorite ? "#FFD000" : "#74b5a5"}
+          color={isFavorite ? "#FFD000" : colors.textMuted}
         />
       </Pressable>
     </Pressable>
@@ -340,7 +345,6 @@ function ResultRow({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: "#f5faf9",
     paddingHorizontal: 16,
   },
   topRow: {
@@ -354,22 +358,18 @@ const styles = StyleSheet.create({
     height: 38,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#e6f7f3",
     borderRadius: 19,
     borderWidth: 1,
-    borderColor: "#c3e8e0",
   },
   title: {
     flex: 1,
     fontSize: 22,
     fontWeight: "700",
-    color: "#0a3d30",
   },
   searchBarContainer: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "#ffffff",
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -382,7 +382,6 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 16,
-    color: "#0a3d30",
   },
   tabRow: {
     flexDirection: "row",
@@ -396,7 +395,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 7,
     borderRadius: 20,
-    backgroundColor: "#e0f7f2",
   },
   tabActive: {
     backgroundColor: "#1cb89a",
@@ -416,7 +414,6 @@ const styles = StyleSheet.create({
   tabText: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#6b7f96",
   },
   tabTextActive: {
     color: "#ffffff",
@@ -462,7 +459,6 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#74b5a5",
     textTransform: "uppercase",
     letterSpacing: 0.6,
     marginBottom: 4,
@@ -473,7 +469,6 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e2e8f0",
   },
   resultRowPressed: {
     opacity: 0.5,
@@ -484,23 +479,19 @@ const styles = StyleSheet.create({
   resultName: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#0a3d30",
   },
   resultMeta: {
     fontSize: 13,
-    color: "#6b7f96",
     marginTop: 2,
   },
   emptyText: {
     marginTop: 24,
     textAlign: "center",
-    color: "#74b5a5",
     fontSize: 15,
   },
   hintText: {
     marginTop: 16,
     textAlign: "center",
-    color: "#74b5a5",
     fontSize: 14,
   },
 });

@@ -23,6 +23,7 @@ import { HamburgerMenu } from "@/src/components/HamburgerMenu";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
 import { useSelectedBuilding } from "@/src/context/selected-building-context";
 import { usePreferences } from "@/src/hooks/use-preferences";
+import { useTheme } from "@/src/hooks/use-theme";
 import { findRoute, computeInstructions } from "@indoor/algorithms";
 import type { RouteInstruction } from "@indoor/algorithms";
 import type { FloorMap } from "@indoor/map-types";
@@ -166,6 +167,7 @@ export default function HomeScreen() {
   const { selectedBuildingId, hydrated: buildingHydrated } =
     useSelectedBuilding();
   const { prefs } = usePreferences();
+  const { colors, scheme } = useTheme();
   const [prefsDropdownOpen, setPrefsDropdownOpen] = useState(false);
   const [routeMobilityOverride, setRouteMobilityOverride] = useState<typeof prefs.mobilityMode | null>(null);
   const effectiveMobilityMode = routeMobilityOverride ?? prefs.mobilityMode;
@@ -759,7 +761,7 @@ export default function HomeScreen() {
   // anchor entry bounces to /maps before the stored building loads.
   if (!buildingHydrated) {
     return (
-      <View style={styles.bootScreen}>
+      <View style={[styles.bootScreen, { backgroundColor: colors.bg }]}>
         <ActivityIndicator size="large" color="#174c8f" />
       </View>
     );
@@ -777,6 +779,7 @@ export default function HomeScreen() {
           paddingTop: insets.top + 12,
           paddingBottom: insets.bottom + 12,
           paddingHorizontal: 12,
+          backgroundColor: colors.bg,
         },
       ]}
     >
@@ -785,11 +788,11 @@ export default function HomeScreen() {
         <View style={styles.controlsTopRow}>
           <View style={styles.topRowLeft}>
             <Pressable
-              style={styles.mapsButton}
+              style={[styles.mapsButton, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
               onPress={() => router.replace("/maps")}
               accessibilityLabel="Switch map"
             >
-              <Text style={styles.mapsButtonText} numberOfLines={1}>
+              <Text style={[styles.mapsButtonText, { color: colors.text }]} numberOfLines={1}>
                 ‹ {building?.name ?? "Maps"}
               </Text>
             </Pressable>
@@ -810,29 +813,29 @@ export default function HomeScreen() {
         {!navigationStarted ? (
           <View style={styles.searchRow}>
             <Pressable
-              style={styles.searchBar}
+              style={[styles.searchBar, { backgroundColor: colors.surface }]}
               onPress={() => {
                 if (floorPickerExpanded) closeFloorPicker();
                 router.push("/search");
               }}
               accessibilityLabel="Search destination"
             >
-              <IconSymbol name="magnifyingglass" size={17} color="#74b5a5" />
+              <IconSymbol name="magnifyingglass" size={17} color={colors.textMuted} />
               <Text
-                style={[styles.searchBarText, !!place && styles.searchBarTextActive]}
+                style={[styles.searchBarText, { color: colors.textMuted }, !!place && { color: colors.text, fontWeight: "600" }]}
                 numberOfLines={1}
               >
                 {place?.name ?? "Where to?"}
               </Text>
               {place ? (
                 <Pressable hitSlop={10} onPress={clearNavigation}>
-                  <IconSymbol name="xmark.circle.fill" size={17} color="#74b5a5" />
+                  <IconSymbol name="xmark.circle.fill" size={17} color={colors.textMuted} />
                 </Pressable>
               ) : null}
             </Pressable>
 
             {floors.length > 1 ? (
-              <Pressable style={styles.floorPill} onPress={toggleFloorPicker}>
+              <Pressable style={[styles.floorPill, { backgroundColor: colors.surface }]} onPress={toggleFloorPicker}>
                 <Text style={styles.floorPillText} numberOfLines={1}>{floor?.name ?? "—"}</Text>
                 <IconSymbol
                   name={floorPickerExpanded ? "chevron.up" : "chevron.down"}
@@ -864,7 +867,7 @@ export default function HomeScreen() {
               {[...floors].sort((a, b) => a.level - b.level).map((f) => (
                 <Pressable
                   key={f.id}
-                  style={[styles.floorDropdownPill, f.id === floor?.id && styles.floorDropdownPillActive]}
+                  style={[styles.floorDropdownPill, { backgroundColor: colors.surface }, f.id === floor?.id && styles.floorDropdownPillActive]}
                   onPress={() => {
                     selectFloor(f);
                     if (floorAutoCloseTimer.current) clearTimeout(floorAutoCloseTimer.current);
@@ -881,16 +884,16 @@ export default function HomeScreen() {
         ) : null}
 
         {status === "loading" ? (
-          <View style={styles.loadingBadge}>
+          <View style={[styles.loadingBadge, { backgroundColor: colors.surface + "eb" }]}>
             <ActivityIndicator size="small" color="#1cb89a" />
-            <Text style={styles.loadingBadgeText}>Loading map data...</Text>
+            <Text style={[styles.loadingBadgeText, { color: colors.text }]}>Loading map data...</Text>
           </View>
         ) : null}
 
         {status === "success" && !floorMap && !loadSettled ? (
-          <View style={styles.loadingBadge}>
+          <View style={[styles.loadingBadge, { backgroundColor: colors.surface + "eb" }]}>
             <ActivityIndicator size="small" color="#1cb89a" />
-            <Text style={styles.loadingBadgeText}>Loading floor…</Text>
+            <Text style={[styles.loadingBadgeText, { color: colors.text }]}>Loading floor…</Text>
           </View>
         ) : null}
 
@@ -903,9 +906,9 @@ export default function HomeScreen() {
         ) : null}
 
         {isRouting ? (
-          <View style={styles.loadingBadge}>
+          <View style={[styles.loadingBadge, { backgroundColor: colors.surface + "eb" }]}>
             <ActivityIndicator size="small" color="#1cb89a" />
-            <Text style={styles.loadingBadgeText}>Finding route…</Text>
+            <Text style={[styles.loadingBadgeText, { color: colors.text }]}>Finding route…</Text>
           </View>
         ) : null}
 
@@ -935,7 +938,7 @@ export default function HomeScreen() {
             collapsable={false}
             style={[
               styles.mapViewport,
-              { width: canvasWidth, height: canvasHeight },
+              { width: canvasWidth, height: canvasHeight, backgroundColor: scheme === "dark" ? "#1a2420" : "#d8f0ea" },
             ]}
           >
             <SkiaMapCanvas
@@ -1009,10 +1012,10 @@ export default function HomeScreen() {
             </View>
 
             {/* Fields */}
-            <View style={styles.navCardBody}>
+            <View style={[styles.navCardBody, { backgroundColor: colors.surface }]}>
               {/* Dot–line–pin connector */}
               <View style={styles.navConnector}>
-                <View style={styles.navConnectorDot} />
+                <View style={[styles.navConnectorDot, { backgroundColor: colors.surface }]} />
                 <View style={styles.navConnectorLine} />
                 <View style={styles.navConnectorPin} />
               </View>
@@ -1024,24 +1027,24 @@ export default function HomeScreen() {
                   onPress={() => router.push({ pathname: "/search", params: { mode: "start" } })}
                 >
                   <Text
-                    style={[styles.navFieldText, !start && styles.navFieldPlaceholder]}
+                    style={[styles.navFieldText, { color: colors.text }, !start && { color: colors.textMuted, fontWeight: "400" }]}
                     numberOfLines={1}
                   >
                     {start?.name ?? "Choose starting point"}
                   </Text>
                   <Pressable hitSlop={10} onPress={() => router.push("/scan")}>
-                    <IconSymbol name="qrcode.viewfinder" size={19} color="#74b5a5" />
+                    <IconSymbol name="qrcode.viewfinder" size={19} color={colors.textMuted} />
                   </Pressable>
                 </Pressable>
 
-                <View style={styles.navFieldDivider} />
+                <View style={[styles.navFieldDivider, { backgroundColor: colors.borderSubtle }]} />
 
                 <Pressable
                   style={styles.navField}
                   onPress={() => router.push("/search")}
                 >
                   <Text
-                    style={[styles.navFieldText, !place && styles.navFieldPlaceholder]}
+                    style={[styles.navFieldText, { color: colors.text }, !place && { color: colors.textMuted, fontWeight: "400" }]}
                     numberOfLines={1}
                   >
                     {place?.name ?? "Choose destination"}
@@ -1052,8 +1055,8 @@ export default function HomeScreen() {
 
             {/* Accessibility dropdown */}
             {prefsDropdownOpen ? (
-              <View style={styles.prefsDropdown}>
-                <Text style={styles.prefsDropdownHint}>How should the route handle floors?</Text>
+              <View style={[styles.prefsDropdown, { backgroundColor: colors.surface, borderTopColor: colors.borderSubtle }]}>
+                <Text style={[styles.prefsDropdownHint, { color: colors.textMuted }]}>How should the route handle floors?</Text>
                 {(
                   [
                     { value: "none",             label: "No preference"    },
@@ -1067,14 +1070,14 @@ export default function HomeScreen() {
                     style={styles.prefsDropdownRow}
                     onPress={() => setRouteMobilityOverride(opt.value)}
                   >
-                    <View style={[styles.prefsRadio, effectiveMobilityMode === opt.value && styles.prefsRadioSelected]}>
+                    <View style={[styles.prefsRadio, { borderColor: colors.borderSubtle }, effectiveMobilityMode === opt.value && styles.prefsRadioSelected]}>
                       {effectiveMobilityMode === opt.value && <View style={styles.prefsRadioInner} />}
                     </View>
-                    <Text style={styles.prefsDropdownLabel}>{opt.label}</Text>
+                    <Text style={[styles.prefsDropdownLabel, { color: colors.text }]}>{opt.label}</Text>
                   </Pressable>
                 ))}
                 <View style={styles.prefsDropdownNoteRow}>
-                  <Text style={styles.prefsDropdownRouteNote}>For this route only. </Text>
+                  <Text style={[styles.prefsDropdownRouteNote, { color: colors.placeholder }]}>For this route only. </Text>
                   <Pressable onPress={() => { setPrefsDropdownOpen(false); router.navigate("/settings" as never); }}>
                     <Text style={styles.prefsDropdownNoteLink}>Change permanently in Settings</Text>
                   </Pressable>
@@ -1083,9 +1086,9 @@ export default function HomeScreen() {
             ) : null}
 
             {/* Start + Preferences — always visible, Start disabled until both endpoints chosen */}
-            <View style={styles.navCardActions}>
+            <View style={[styles.navCardActions, { backgroundColor: colors.surface }]}>
               <Pressable
-                style={styles.navPrefsBtn}
+                style={[styles.navPrefsBtn, { backgroundColor: colors.surface }]}
                 onPress={() => setPrefsDropdownOpen((v) => !v)}
               >
                 <IconSymbol name="figure.walk" size={15} color="#1cb89a" />
@@ -1123,13 +1126,11 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: "#f5faf9",
   },
   bootScreen: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#f5faf9",
   },
   mapContainer: {
     flex: 1,
@@ -1140,7 +1141,6 @@ const styles = StyleSheet.create({
   mapViewport: {
     overflow: "hidden",
     borderRadius: 14,
-    backgroundColor: "#d8f0ea",
   },
   controlsSection: {
     gap: 8,
@@ -1190,7 +1190,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   navCardBody: {
-    backgroundColor: "#ffffff",
     flexDirection: "row",
     alignItems: "stretch",
     paddingHorizontal: 16,
@@ -1236,10 +1235,8 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontWeight: "600",
-    color: "#0a3d30",
   },
   navFieldPlaceholder: {
-    color: "#74b5a5",
     fontWeight: "400",
   },
   navFieldDivider: {
@@ -1247,7 +1244,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#e8eef4",
   },
   prefsDropdown: {
-    backgroundColor: "#ffffff",
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 6,
@@ -1314,7 +1310,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 14,
     paddingTop: 4,
-    backgroundColor: "#ffffff",
   },
   navPrefsBtn: {
     flex: 1,
@@ -1326,7 +1321,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: "#1cb89a",
-    backgroundColor: "#ffffff",
   },
   navPrefsBtnText: {
     fontSize: 14,
@@ -1367,13 +1361,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "rgba(255,255,255,0.92)",
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
   },
   loadingBadgeText: {
-    color: "#0e5042",
     fontSize: 14,
   },
   errorBadge: {
@@ -1421,16 +1413,13 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   mapsButton: {
-    backgroundColor: "#e6f7f3",
     paddingHorizontal: 10,
     paddingVertical: 9,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#c3e8e0",
     flexShrink: 1,
   },
   mapsButtonText: {
-    color: "#0a6b57",
     fontWeight: "700",
     fontSize: 13,
   },
@@ -1445,7 +1434,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "#ffffff",
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -1458,17 +1446,14 @@ const styles = StyleSheet.create({
   searchBarText: {
     flex: 1,
     fontSize: 15,
-    color: "#74b5a5",
   },
   searchBarTextActive: {
-    color: "#0a3d30",
     fontWeight: "600",
   },
   floorPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#ffffff",
     paddingHorizontal: 12,
     paddingVertical: 12,
     borderRadius: 14,
@@ -1502,7 +1487,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   floorDropdownPill: {
-    backgroundColor: "#ffffff",
     borderRadius: 24,
     minWidth: 48,
     paddingHorizontal: 14,

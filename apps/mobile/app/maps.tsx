@@ -21,6 +21,7 @@ import {
 } from "@/src/hooks/use-recent-buildings";
 import { fetchBuildingByCode } from "@/src/api/maps-client";
 import { loadCachedBuilding } from "@/src/hooks/use-map-bootstrap";
+import { useTheme } from "@/src/hooks/use-theme";
 
 export default function MapsHomeScreen() {
   const insets = useSafeAreaInsets();
@@ -28,22 +29,17 @@ export default function MapsHomeScreen() {
   const { user, signOut } = useAuth();
   const { setSelectedBuildingId } = useSelectedBuilding();
   const { recents, loaded: recentsLoaded, refresh } = useRecentBuildings();
+  const { colors } = useTheme();
 
   const [code, setCode] = useState("");
   const [codeLoading, setCodeLoading] = useState(false);
   const [codeError, setCodeError] = useState("");
-  // The cached latest map ("continue"), read from cache on focus.
   const [resume, setResume] = useState<RecentBuilding | null>(null);
   const [resumeLoaded, setResumeLoaded] = useState(false);
 
-  // Recents are written by the bootstrap after a successful open; refresh
-  // whenever this screen regains focus so they're current.
   useFocusEffect(
     useCallback(() => {
       refresh();
-      // The cached map (the one offline-openable building) drives "continue
-      // where you left off" — read it straight from the cache, independent of
-      // the current selection, so tapping a non-cached recent can't blank it.
       let cancelled = false;
       void (async () => {
         try {
@@ -71,52 +67,48 @@ export default function MapsHomeScreen() {
 
   const handleLogout = async () => {
     await signOut();
-    // /maps has no auth guard of its own, so navigate explicitly to login.
     router.replace("/login");
   };
 
   const renderBuildingRow = (b: RecentBuilding) => (
     <Pressable
       key={b.id}
-      style={styles.recentRow}
+      style={[styles.recentRow, { backgroundColor: colors.surface }]}
       onPress={() => openBuilding(b.id)}
     >
-      <View style={styles.recentIcon}>
-        <Ionicons name="business-outline" size={20} color="#1cb89a" />
+      <View style={[styles.recentIcon, { backgroundColor: colors.surfaceAlt }]}>
+        <Ionicons name="business-outline" size={20} color={colors.accent} />
       </View>
       <View style={styles.recentText}>
-        <Text style={styles.recentName} numberOfLines={1}>
+        <Text style={[styles.recentName, { color: colors.text }]} numberOfLines={1}>
           {b.name}
         </Text>
-        {b.code ? <Text style={styles.recentCode}>{b.code}</Text> : null}
+        {b.code ? <Text style={[styles.recentCode, { color: colors.textMuted }]}>{b.code}</Text> : null}
       </View>
-      <Ionicons name="chevron-forward" size={18} color="#74b5a5" />
+      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
     </Pressable>
   );
 
   const renderResumeRow = (b: RecentBuilding) => (
     <Pressable
       key={b.id}
-      style={[styles.recentRow, styles.resumeRow]}
+      style={[styles.recentRow, styles.resumeRow, { backgroundColor: colors.surface, borderColor: colors.border }]}
       onPress={() => openBuilding(b.id)}
     >
       <View style={[styles.recentIcon, styles.resumeIcon]}>
         <Ionicons name="navigate" size={18} color="#ffffff" />
       </View>
       <View style={styles.recentText}>
-        <Text style={styles.recentName} numberOfLines={1}>
+        <Text style={[styles.recentName, { color: colors.text }]} numberOfLines={1}>
           {b.name}
         </Text>
-        {b.code ? <Text style={styles.recentCode}>{b.code}</Text> : null}
+        {b.code ? <Text style={[styles.recentCode, { color: colors.textMuted }]}>{b.code}</Text> : null}
       </View>
-      <Ionicons name="chevron-forward" size={18} color="#1cb89a" />
+      <Ionicons name="chevron-forward" size={18} color={colors.accent} />
     </Pressable>
   );
 
-  // Recents minus the cached "continue" building (shown separately above).
   const otherRecents = recents.filter((b) => b.id !== resume?.id);
-  // Hold the lists until the (sub-frame) local cache reads settle, so the empty
-  // state never flashes. No spinner — the reads are too fast to be worth one.
   const cacheReady = recentsLoaded && resumeLoaded;
 
   const openByCode = async () => {
@@ -140,25 +132,23 @@ export default function MapsHomeScreen() {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 16 }]}>
+    <View style={[styles.root, { backgroundColor: colors.bg, paddingTop: insets.top + 16 }]}>
       <View style={styles.header}>
         <View style={styles.headerTitleGroup}>
-          <Text style={styles.title}>My Maps</Text>
+          <Text style={[styles.title, { color: colors.text }]}>My Maps</Text>
           {user ? (
-            <Text style={styles.subtitle} numberOfLines={1}>
+            <Text style={[styles.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
               {user.fullName}
             </Text>
           ) : null}
         </View>
         <Pressable
-          style={styles.logoutButton}
-          onPress={() => {
-            void handleLogout();
-          }}
+          style={[styles.logoutButton, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
+          onPress={() => { void handleLogout(); }}
           hitSlop={12}
           accessibilityLabel="Log out"
         >
-          <Ionicons name="log-out-outline" size={22} color="#74b5a5" />
+          <Ionicons name="log-out-outline" size={22} color={colors.textMuted} />
         </Pressable>
       </View>
 
@@ -176,13 +166,13 @@ export default function MapsHomeScreen() {
         </Pressable>
 
         {/* Enter code */}
-        <View style={styles.codeCard}>
-          <Text style={styles.codeLabel}>Have a map code?</Text>
+        <View style={[styles.codeCard, { backgroundColor: colors.surface }]}>
+          <Text style={[styles.codeLabel, { color: colors.textSecondary }]}>Have a map code?</Text>
           <View style={styles.codeRow}>
             <TextInput
-              style={styles.codeInput}
+              style={[styles.codeInput, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder, color: colors.text }]}
               placeholder="e.g. CH"
-              placeholderTextColor="#b0bec5"
+              placeholderTextColor={colors.placeholder}
               value={code}
               onChangeText={(v) => {
                 setCode(v);
@@ -208,16 +198,14 @@ export default function MapsHomeScreen() {
               )}
             </Pressable>
           </View>
-          {codeError ? <Text style={styles.codeError}>{codeError}</Text> : null}
+          {codeError ? <Text style={[styles.codeError, { color: colors.danger }]}>{codeError}</Text> : null}
         </View>
 
-        {/* Render the lists only once the local cache reads settle — avoids a
-            flash of the empty state; no spinner since the reads are sub-frame. */}
         {cacheReady ? (
           <>
             {resume ? (
               <>
-                <Text style={styles.sectionLabel}>
+                <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
                   Continue where you left off
                 </Text>
                 {renderResumeRow(resume)}
@@ -226,8 +214,8 @@ export default function MapsHomeScreen() {
 
             {otherRecents.length > 0 ? (
               <>
-                <Text style={styles.sectionLabel}>Recent maps</Text>
-                <Text style={styles.sectionCaption}>
+                <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Recent maps</Text>
+                <Text style={[styles.sectionCaption, { color: colors.textMuted }]}>
                   Opening another map needs a connection.
                 </Text>
                 {otherRecents.map((b) => renderBuildingRow(b))}
@@ -236,9 +224,9 @@ export default function MapsHomeScreen() {
 
             {!resume && recents.length === 0 ? (
               <View style={styles.emptyState}>
-                <Ionicons name="map-outline" size={28} color="#b0bec5" />
-                <Text style={styles.emptyTitle}>No maps yet</Text>
-                <Text style={styles.emptyHint}>
+                <Ionicons name="map-outline" size={28} color={colors.textMuted} />
+                <Text style={[styles.emptyTitle, { color: colors.textSecondary }]}>No maps yet</Text>
+                <Text style={[styles.emptyHint, { color: colors.textMuted }]}>
                   Scan a QR or enter a code to open a map.
                 </Text>
               </View>
@@ -253,7 +241,6 @@ export default function MapsHomeScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#f5faf9",
     paddingHorizontal: 20,
   },
   header: {
@@ -268,12 +255,10 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 26,
     fontWeight: "800",
-    color: "#0a3d30",
     letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 13,
-    color: "#74b5a5",
     marginTop: 2,
   },
   logoutButton: {
@@ -282,9 +267,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 19,
-    backgroundColor: "#e6f7f3",
     borderWidth: 1,
-    borderColor: "#c3e8e0",
   },
   scrollContent: {
     gap: 16,
@@ -310,7 +293,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   codeCard: {
-    backgroundColor: "#ffffff",
     borderRadius: 14,
     padding: 16,
     gap: 10,
@@ -323,7 +305,6 @@ const styles = StyleSheet.create({
   codeLabel: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#4a7068",
   },
   codeRow: {
     flexDirection: "row",
@@ -332,14 +313,11 @@ const styles = StyleSheet.create({
   },
   codeInput: {
     flex: 1,
-    backgroundColor: "#f5faf9",
     borderWidth: 1.5,
-    borderColor: "#e8eef4",
     borderRadius: 11,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
-    color: "#0a3d30",
   },
   codeButton: {
     backgroundColor: "#1cb89a",
@@ -359,20 +337,17 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   codeError: {
-    color: "#c0392b",
     fontSize: 13,
   },
   sectionLabel: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#74b5a5",
     textTransform: "uppercase",
     letterSpacing: 0.6,
     marginTop: 4,
   },
   sectionCaption: {
     fontSize: 12,
-    color: "#74b5a5",
     marginTop: -2,
     marginBottom: 2,
   },
@@ -384,19 +359,16 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#6b7f96",
     marginTop: 4,
   },
   emptyHint: {
     fontSize: 13,
-    color: "#74b5a5",
     textAlign: "center",
   },
   recentRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: "#ffffff",
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 14,
@@ -410,13 +382,11 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 10,
-    backgroundColor: "#e6f7f3",
     alignItems: "center",
     justifyContent: "center",
   },
   resumeRow: {
     borderWidth: 1.5,
-    borderColor: "#c3e8e0",
   },
   resumeIcon: {
     backgroundColor: "#1cb89a",
@@ -427,11 +397,9 @@ const styles = StyleSheet.create({
   recentName: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#0a3d30",
   },
   recentCode: {
     fontSize: 12,
-    color: "#74b5a5",
     marginTop: 2,
   },
 });

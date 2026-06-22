@@ -2,6 +2,7 @@ import type { FloorMap, NavigationRoute, PortalNode } from "@indoor/map-types";
 import { Canvas, Circle, Group, Line, Path, Rect } from "@shopify/react-native-skia";
 import { type ReactNode, useMemo } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
+import { useTheme } from "@/src/hooks/use-theme";
 import Animated, {
   useAnimatedStyle,
   useDerivedValue,
@@ -184,6 +185,17 @@ export default function SkiaMapCanvas({
   userLocation = null,
   userDirectionAngle = 0,
 }: SkiaMapCanvasProps) {
+  const { scheme } = useTheme();
+  const dark = scheme === "dark";
+
+  const mapBg          = dark ? "#1a2420" : "#ffffff";
+  const roomLine       = dark ? "#2e4a42" : "#d9e7f7";
+  const wallBlocking   = dark ? "#6aaa96" : "#223449";
+  const wallSoft       = dark ? "#3a5a50" : "#89a0ba";
+  const boundaryColor  = dark ? "#4a8070" : "#4e647d";
+  const labelText      = dark ? "#c0dcd4" : "#223449";
+  const labelBg        = dark ? "rgba(22,35,32,0.88)" : "rgba(255,255,255,0.82)";
+
   const { scale, angle, tx, ty } = transform;
 
   // Whole-scene transform for map geometry (UI thread, no React re-render).
@@ -313,9 +325,9 @@ export default function SkiaMapCanvas({
   const pinR = 9 * k;
 
   return (
-    <View style={[styles.container, { width, height }]}>
+    <View style={[styles.container, { width, height, backgroundColor: mapBg }]}>
       <Canvas style={styles.canvas}>
-        <Rect x={0} y={0} width={width} height={height} color="#ffffff" />
+        <Rect x={0} y={0} width={width} height={height} color={mapBg} />
         <Group transform={groupTransform}>
           {rooms.map((room) => {
             const outline = room.outline ?? [];
@@ -327,7 +339,7 @@ export default function SkiaMapCanvas({
                   key={`${room.id}-${index}`}
                   p1={point}
                   p2={next}
-                  color="#d9e7f7"
+                  color={roomLine}
                   style="stroke"
                   strokeWidth={stroke}
                 />
@@ -342,7 +354,7 @@ export default function SkiaMapCanvas({
                 key={wall.id}
                 p1={wall.points[0]}
                 p2={wall.points[1]}
-                color={wall.isBlocking ? "#223449" : "#89a0ba"}
+                color={wall.isBlocking ? wallBlocking : wallSoft}
                 style="stroke"
                 strokeWidth={stroke}
               />
@@ -368,7 +380,7 @@ export default function SkiaMapCanvas({
                     key={`floor-boundary-${index}`}
                     p1={point}
                     p2={next}
-                    color="#4e647d"
+                    color={boundaryColor}
                     style="stroke"
                     strokeWidth={stroke}
                   />
@@ -457,7 +469,7 @@ export default function SkiaMapCanvas({
             width={ROOM_LABEL_MAX_WIDTH}
             height={label.height}
           >
-            <Text numberOfLines={label.lineCount} style={styles.roomLabelText}>
+            <Text numberOfLines={label.lineCount} style={[styles.roomLabelText, { color: labelText, backgroundColor: labelBg }]}>
               {label.text}
             </Text>
           </UprightMarker>
@@ -472,7 +484,6 @@ export default function SkiaMapCanvas({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#eef3f9",
   },
   canvas: {
     flex: 1,
@@ -492,8 +503,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     fontSize: ROOM_LABEL_FONT,
     lineHeight: ROOM_LABEL_LINE_HEIGHT,
-    color: "#223449",
-    backgroundColor: "rgba(255, 255, 255, 0.8)",
     borderRadius: 6,
     paddingHorizontal: 4,
     paddingVertical: 2,
