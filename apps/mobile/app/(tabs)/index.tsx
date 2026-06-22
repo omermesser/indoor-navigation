@@ -700,6 +700,12 @@ export default function HomeScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userLocationPoint, keepCentered]);
 
+  const handleSwapEndpoints = () => {
+    const prevStart = start;
+    setStart(place);
+    setPlace(prevStart);
+  };
+
   const clearNavigation = () => {
     setStart(null);
     setPlace(null);
@@ -1071,6 +1077,15 @@ export default function HomeScreen() {
                   </Text>
                 </Pressable>
               </View>
+
+              {/* Swap button */}
+              <Pressable
+                style={[styles.navSwapBtn, { backgroundColor: colors.accentBg }]}
+                onPress={handleSwapEndpoints}
+                hitSlop={8}
+              >
+                <IconSymbol name="arrow.up.arrow.down" size={16} color="#1cb89a" />
+              </Pressable>
             </View>
 
             {/* Accessibility dropdown */}
@@ -1217,6 +1232,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     gap: 14,
+  },
+  navSwapBtn: {
+    alignSelf: "center",
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
   },
   navConnector: {
     alignItems: "center",
