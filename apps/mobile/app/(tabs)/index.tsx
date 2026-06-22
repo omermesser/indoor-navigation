@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { useSharedValue } from "react-native-reanimated";
+import { runOnJS, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Redirect, useRouter } from "expo-router";
 
@@ -198,6 +198,8 @@ export default function HomeScreen() {
   const canvasHSV = useSharedValue(0);
   const floorCx = useSharedValue(0);
   const floorCy = useSharedValue(0);
+  const keepCenteredSV = useSharedValue(false);
+  const [keepCentered, setKeepCentered] = useState(false);
 
   const canvasWidth = useMemo(() => {
     return Math.max(300, Math.round(width * 0.9));
@@ -369,6 +371,10 @@ export default function HomeScreen() {
         })
         .onUpdate((e) => {
           "worklet";
+          if (keepCenteredSV.value) {
+            keepCenteredSV.value = false;
+            runOnJS(setKeepCentered)(false);
+          }
           tx.value += e.translationX - prevPanX.value;
           ty.value += e.translationY - prevPanY.value;
           prevPanX.value = e.translationX;
@@ -687,6 +693,13 @@ export default function HomeScreen() {
     }
   };
 
+  useEffect(() => {
+    if (keepCentered && userLocationPoint) {
+      centerOnUserLocation();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userLocationPoint, keepCentered]);
+
   const clearNavigation = () => {
     setStart(null);
     setPlace(null);
@@ -698,6 +711,8 @@ export default function HomeScreen() {
     setShowRoute(false);
     setPrefsDropdownOpen(false);
     setRouteMobilityOverride(null);
+    keepCenteredSV.value = false;
+    setKeepCentered(false);
     resetView();
   };
 
@@ -981,7 +996,12 @@ export default function HomeScreen() {
             onPrevStep={handlePrevStep}
             onQrScan={handleRelocateWithQr}
             onCancel={clearNavigation}
-            onCenterLocation={centerOnUserLocation}
+            keepCentered={keepCentered}
+            onCenterLocation={() => {
+              keepCenteredSV.value = true;
+              setKeepCentered(true);
+              centerOnUserLocation();
+            }}
           />
         </View>
       ) : null}
@@ -1103,6 +1123,8 @@ export default function HomeScreen() {
                 onPress={() => {
                   setNavigationStarted(true);
                   setShowRoute(true);
+                  keepCenteredSV.value = true;
+                  setKeepCentered(true);
                 }}
               >
                 {isRouting ? (
