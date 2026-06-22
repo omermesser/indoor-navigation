@@ -6,12 +6,12 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 // Per-action accent color — used for the top zone bg, progress fill, and primary button
 const ACTION_COLOR: Record<InstructionAction, string> = {
   straight:        "#1cb89a",
-  "turn-left":     "#f97316",
+  "turn-left":     "#3b82f6",
   "turn-right":    "#3b82f6",
   arrive:          "#16a34a",
-  "take-stairs":   "#8b5cf6",
-  "take-elevator": "#6366f1",
-  "take-escalator":"#ec4899",
+  "take-stairs":   "#f97316",
+  "take-elevator": "#f97316",
+  "take-escalator":"#f97316",
 };
 
 const ACTION_LABEL: Record<InstructionAction, string> = {

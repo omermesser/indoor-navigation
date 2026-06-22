@@ -166,7 +166,11 @@ export default function HomeScreen() {
   const { selectedBuildingId, hydrated: buildingHydrated } =
     useSelectedBuilding();
   const { prefs } = usePreferences();
-  const [showRoute, setShowRoute] = useState(true);
+  const [prefsDropdownOpen, setPrefsDropdownOpen] = useState(false);
+  const [routeMobilityOverride, setRouteMobilityOverride] = useState<typeof prefs.mobilityMode | null>(null);
+  const effectiveMobilityMode = routeMobilityOverride ?? prefs.mobilityMode;
+  const [showRoute, setShowRoute] = useState(false);
+  const [navigationStarted, setNavigationStarted] = useState(false);
   const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
   const [baseScale, setBaseScale] = useState(1);
   const [navPanelOpen, setNavPanelOpen] = useState(false);
@@ -512,10 +516,11 @@ export default function HomeScreen() {
       if (!kind) return edge;
       const isStairs = kind === "stairs";
       const isElevatorLike = kind === "elevator" || kind === "escalator";
+      const mobilityMode = routeMobilityOverride ?? prefs.mobilityMode;
       let mult = 1;
-      if (prefs.mobilityMode === "prefer_elevators" && isStairs)   mult = 100;
-      if (prefs.mobilityMode === "elevators_only"   && isStairs)   mult = 1e9;
-      if (prefs.mobilityMode === "prefer_stairs"    && isElevatorLike) mult = 100;
+      if (mobilityMode === "prefer_elevators" && isStairs)   mult = 100;
+      if (mobilityMode === "elevators_only"   && isStairs)   mult = 1e9;
+      if (mobilityMode === "prefer_stairs"    && isElevatorLike) mult = 100;
       return mult === 1 ? edge : { ...edge, distanceMeters: edge.distanceMeters * mult };
     });
 
@@ -523,7 +528,7 @@ export default function HomeScreen() {
       findRoute(graph.nodes, weightedEdges, graph.rooms, fromId, toId),
     );
     setIsRouting(false);
-  }, [graph, start, place, prefs.mobilityMode, portalKindById]);
+  }, [graph, start, place, prefs.mobilityMode, routeMobilityOverride, portalKindById]);
 
   const segments = useMemo(() => {
     const ids = computedRoute?.nodeIds ?? [];
@@ -687,6 +692,10 @@ export default function HomeScreen() {
     setNavSteps([]);
     setStepIndex(0);
     setNavPanelOpen(false);
+    setNavigationStarted(false);
+    setShowRoute(false);
+    setPrefsDropdownOpen(false);
+    setRouteMobilityOverride(null);
     resetView();
   };
 
@@ -797,8 +806,8 @@ export default function HomeScreen() {
           <HamburgerMenu />
         </View>
 
-        {/* Row 2: search bar + floor pill (hidden during turn-by-turn) */}
-        {currentInstruction === null ? (
+        {/* Row 2: search bar + floor pill (hidden once navigation is active) */}
+        {!navigationStarted ? (
           <View style={styles.searchRow}>
             <Pressable
               style={styles.searchBar}
@@ -948,7 +957,7 @@ export default function HomeScreen() {
         </GestureDetector>
       </View>
 
-      {currentInstruction !== null && start && place ? (
+      {navigationStarted && currentInstruction !== null && start && place ? (
         <View
           style={[
             styles.navigationCardWrapper,
@@ -974,7 +983,7 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      {navPanelOpen && currentInstruction === null ? (
+      {navPanelOpen && !navigationStarted ? (
         <View style={[styles.navPanelOverlay, { bottom: insets.bottom + 12 }]}>
           {preparingRoutes ? (
             <View style={styles.navHint}>
@@ -1039,6 +1048,69 @@ export default function HomeScreen() {
                   </Text>
                 </Pressable>
               </View>
+            </View>
+
+            {/* Accessibility dropdown */}
+            {prefsDropdownOpen ? (
+              <View style={styles.prefsDropdown}>
+                <Text style={styles.prefsDropdownHint}>How should the route handle floors?</Text>
+                {(
+                  [
+                    { value: "none",             label: "No preference"    },
+                    { value: "prefer_elevators", label: "Prefer elevators" },
+                    { value: "elevators_only",   label: "Elevators only"   },
+                    { value: "prefer_stairs",    label: "Prefer stairs"    },
+                  ] as const
+                ).map((opt) => (
+                  <Pressable
+                    key={opt.value}
+                    style={styles.prefsDropdownRow}
+                    onPress={() => setRouteMobilityOverride(opt.value)}
+                  >
+                    <View style={[styles.prefsRadio, effectiveMobilityMode === opt.value && styles.prefsRadioSelected]}>
+                      {effectiveMobilityMode === opt.value && <View style={styles.prefsRadioInner} />}
+                    </View>
+                    <Text style={styles.prefsDropdownLabel}>{opt.label}</Text>
+                  </Pressable>
+                ))}
+                <View style={styles.prefsDropdownNoteRow}>
+                  <Text style={styles.prefsDropdownRouteNote}>For this route only. </Text>
+                  <Pressable onPress={() => { setPrefsDropdownOpen(false); router.navigate("/settings" as never); }}>
+                    <Text style={styles.prefsDropdownNoteLink}>Change permanently in Settings</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : null}
+
+            {/* Start + Preferences — always visible, Start disabled until both endpoints chosen */}
+            <View style={styles.navCardActions}>
+              <Pressable
+                style={styles.navPrefsBtn}
+                onPress={() => setPrefsDropdownOpen((v) => !v)}
+              >
+                <IconSymbol name="figure.walk" size={15} color="#1cb89a" />
+                <Text style={styles.navPrefsBtnText}>Accessibility</Text>
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.navStartBtn,
+                  (!start || !place || isRouting) && styles.navStartBtnDisabled,
+                ]}
+                disabled={!start || !place || isRouting}
+                onPress={() => {
+                  setNavigationStarted(true);
+                  setShowRoute(true);
+                }}
+              >
+                {isRouting ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <Text style={styles.navStartBtnText}>Start</Text>
+                    <IconSymbol name="arrow.right.to.line" size={16} color="#ffffff" />
+                  </>
+                )}
+              </Pressable>
             </View>
           </View>
         </View>
@@ -1173,6 +1245,111 @@ const styles = StyleSheet.create({
   navFieldDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: "#e8eef4",
+  },
+  prefsDropdown: {
+    backgroundColor: "#ffffff",
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#e8eef4",
+  },
+  prefsDropdownHint: {
+    fontSize: 12,
+    color: "#74b5a5",
+    marginBottom: 8,
+    lineHeight: 16,
+  },
+  prefsDropdownNoteRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    marginTop: 6,
+  },
+  prefsDropdownRouteNote: {
+    fontSize: 11,
+    color: "#b0bec5",
+    fontStyle: "italic",
+    lineHeight: 15,
+  },
+  prefsDropdownNoteLink: {
+    fontSize: 11,
+    color: "#1cb89a",
+    fontStyle: "italic",
+    lineHeight: 15,
+    textDecorationLine: "underline",
+  },
+  prefsDropdownRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 7,
+  },
+  prefsDropdownLabel: {
+    fontSize: 14,
+    fontWeight: "500",
+    color: "#0a3d30",
+  },
+  prefsRadio: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: "#c8d6e5",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  prefsRadioSelected: {
+    borderColor: "#1cb89a",
+  },
+  prefsRadioInner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#1cb89a",
+  },
+  navCardActions: {
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    paddingTop: 4,
+    backgroundColor: "#ffffff",
+  },
+  navPrefsBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: "#1cb89a",
+    backgroundColor: "#ffffff",
+  },
+  navPrefsBtnText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#1cb89a",
+  },
+  navStartBtn: {
+    flex: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: "#1cb89a",
+  },
+  navStartBtnDisabled: {
+    opacity: 0.45,
+  },
+  navStartBtnText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#ffffff",
   },
   navHint: {
     backgroundColor: "rgba(255, 246, 224, 0.96)",
