@@ -73,6 +73,7 @@ export type EditorContextType = {
   loadFloor: (floorId: ID) => void;
   createFloor: (input: FloorInput) => Promise<void>;
   deleteFloor: (floorId: ID) => Promise<void>;
+  updateFloor: (floorId: ID, patch: Partial<FloorInput>) => Promise<void>;
 
   // Portal connections
   createPortalLink: (

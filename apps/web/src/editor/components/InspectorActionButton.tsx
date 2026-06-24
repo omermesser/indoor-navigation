@@ -12,11 +12,11 @@ type InspectorActionButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const toneClasses: Record<InspectorActionTone, string> = {
   primary:
-    "border border-blue-100 bg-blue-50 text-blue-600 hover:border-blue-600 hover:bg-blue-600 hover:text-white active:border-blue-700 active:bg-blue-700 active:text-white",
+    "border border-brand-100 bg-brand-50 text-brand-600 hover:border-brand-600 hover:bg-brand-600 hover:text-white active:border-brand-700 active:bg-brand-700 active:text-white",
   neutral:
     "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100",
   danger:
-    "border border-rose-100 bg-rose-50 text-rose-500 hover:border-rose-500 hover:bg-rose-100 hover:text-rose-700 active:border-rose-600 active:bg-rose-200 active:text-rose-800",
+    "border border-red-100 bg-red-50 text-red-600 hover:border-red-200 hover:bg-red-100 hover:text-red-700 active:border-red-300 active:bg-red-200 active:text-red-800",
 };
 
 export const InspectorActionButton = ({

@@ -9,6 +9,8 @@ import type {
   Building,
   Floor,
   BuildingsResponse,
+  BuildingPreview,
+  BuildingPreviewsResponse,
   FloorsResponse,
   LoginRequest,
   RegisterRequest,
@@ -76,6 +78,13 @@ export const api = {
     const res =
       await axiosInstance.get<BuildingsResponse>("/api/buildings/mine");
     return res.data.buildings;
+  },
+  // Lightweight graph previews for the dashboard cards (one request, all maps).
+  fetchMyBuildingPreviews: async (): Promise<BuildingPreview[]> => {
+    const res = await axiosInstance.get<BuildingPreviewsResponse>(
+      "/api/buildings/mine/previews",
+    );
+    return res.data.previews;
   },
   createBuilding: async (input: BuildingInput): Promise<Building> => {
     const res = await axiosInstance.post<Building>("/api/buildings", input);

@@ -106,7 +106,7 @@ export default function LoginScreen() {
         {/* Brand */}
         <View style={styles.brand}>
           <Image
-            source={require("@/assets/images/official-icon.png")}
+            source={require("@/assets/images/icon.png")}
             style={styles.logoImage}
           />
           <Text style={styles.appTagline}>Find your way, anywhere inside.</Text>

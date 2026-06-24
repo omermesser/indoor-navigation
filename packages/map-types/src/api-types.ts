@@ -8,6 +8,23 @@ export interface FloorsResponse {
   floors: Floor[];
 }
 
+// A minimal, denormalized floor-plan "fingerprint" for a building's
+// representative floor: room outlines, wall polylines, the node graph, and edges
+// as index pairs into `nodes`. All coordinates are floor pixels (rounded ints).
+// Powers the dashboard card previews without fetching full floor maps.
+// Each node is `[x, y, kind]` where kind is 0 = point, 1 = poi, 2 = portal.
+export interface BuildingPreview {
+  buildingId: string;
+  nodes: [number, number, number][];
+  edges: [number, number][];
+  walls: [number, number][][];
+  rooms: [number, number][][];
+}
+
+export interface BuildingPreviewsResponse {
+  previews: BuildingPreview[];
+}
+
 export interface ApiErrorPayload {
   error: {
     code:

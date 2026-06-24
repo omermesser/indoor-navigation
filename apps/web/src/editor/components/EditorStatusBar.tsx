@@ -30,8 +30,8 @@ export const EditorStatusBar = () => {
     <footer className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-t border-slate-200 bg-slate-50 px-3 py-1 font-mono text-[11px] font-medium tabular-nums text-slate-500">
       <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
         <div className="flex w-30 shrink-0 items-center gap-1 pl-3">
-          <span className="w-9 text-blue-600">Tool:</span>
-          <span className="text-blue-600">{editor.activeTool}</span>
+          <span className="w-9 text-brand-600">Tool:</span>
+          <span className="text-brand-600">{editor.activeTool}</span>
         </div>
         <span className="text-slate-300">|</span>
         <div className="flex w-32.5 shrink-0 items-center justify-center gap-2">

@@ -2,7 +2,6 @@ import type { ChangeEvent, ReactNode } from "react";
 import type { PortalKind } from "@indoor/map-types";
 import { useEditorContext } from "../context/EditorContext";
 import { formatDistance } from "../constants/editor.constants";
-import { ActionButton } from "../../components/ui/ActionButton";
 import { PanelCard } from "../../components/ui/PanelCard";
 import { cn } from "../../utils/cn";
 import { InspectorActionButton } from "./InspectorActionButton";
@@ -10,13 +9,10 @@ import { PortalConnections } from "./PortalConnections";
 import { QrExportCard } from "./QrExportCard";
 
 const inputClassName =
-  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15";
+  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15";
 
 const badgeClassName =
-  "inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-blue-700";
-
-const kindBadgeClassName =
-  "inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-slate-700 shadow-sm";
+  "inline-flex items-center rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-brand-700";
 
 const portalKinds: PortalKind[] = [
   "entrance",
@@ -37,7 +33,8 @@ const toolLabels: Record<string, string> = {
 };
 
 const toolHelp: Record<string, string> = {
-  select: "Inspect and edit existing entities.",
+  select:
+    "Inspect and edit existing entities. Click empty canvas to deselect. Pan with middle mouse, Shift+drag, or Space+drag.",
   point: "Place routing waypoints that shape paths through the floor plan.",
   portal: "Add access nodes for entrances, exits, stairs, and elevators.",
   poi: "Create searchable destinations with labels and keywords.",
@@ -52,12 +49,6 @@ const nodeKindLabels: Record<string, string> = {
   poi: "Point of interest",
 };
 
-const nodeKindDescriptions: Record<string, string> = {
-  point: "Routing node used to shape paths between destinations.",
-  portal: "Connection node for stairs, elevators, entrances, and exits.",
-  poi: "Searchable destination that can carry labels, categories, and keywords.",
-};
-
 type FieldProps = {
   label: string;
   children: ReactNode;
@@ -66,9 +57,7 @@ type FieldProps = {
 
 const Field = ({ label, hint, children }: FieldProps) => (
   <label className="grid gap-1.5">
-    <span className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-slate-500">
-      {label}
-    </span>
+    <span className="text-xs font-medium text-slate-600">{label}</span>
     {children}
     {hint ? (
       <span className="text-xs leading-5 text-slate-500">{hint}</span>
@@ -76,24 +65,11 @@ const Field = ({ label, hint, children }: FieldProps) => (
   </label>
 );
 
-type StatTileProps = {
-  label: string;
-  value: string;
-  tone?: "blue" | "slate" | "emerald";
-};
-
-const toneClasses: Record<NonNullable<StatTileProps["tone"]>, string> = {
-  blue: "border-blue-100 bg-blue-50 text-blue-700",
-  slate: "border-slate-200 bg-slate-50 text-slate-700",
-  emerald: "border-emerald-100 bg-emerald-50 text-emerald-700",
-};
-
-const StatTile = ({ label, value, tone = "slate" }: StatTileProps) => (
-  <div className={cn("rounded-xl border px-3 py-2.5", toneClasses[tone])}>
-    <div className="text-[0.68rem] font-semibold uppercase tracking-[0.16em] opacity-80">
-      {label}
-    </div>
-    <div className="mt-1 text-sm font-semibold text-slate-900">{value}</div>
+// Compact single-metric readout (replaces the heavier stat tiles).
+const Readout = ({ label, value }: { label: string; value: string }) => (
+  <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
+    <span className="text-xs font-medium text-slate-500">{label}</span>
+    <span className="text-sm font-semibold text-slate-900">{value}</span>
   </div>
 );
 
@@ -136,13 +112,13 @@ export const EditorInspectorPanel = () => {
             </div>
           </header>
 
-          <div className="mt-2.5 grid flex-1 min-h-0 content-start gap-2.5 overflow-y-auto overflow-x-hidden pr-1">
+          <div className="mt-2.5 grid flex-1 min-h-0 content-start gap-3 overflow-y-auto overflow-x-hidden pr-1">
             {editor.selection.entity === "none" ? (
               <>
                 <PanelCard title="Tool guidance" hideHeader>
                   <div className="grid gap-2.5">
                     <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200">
-                      <span className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                      <span className="text-xs font-medium text-slate-500">
                         Active tool
                       </span>
                       <span className={badgeClassName}>
@@ -213,17 +189,10 @@ export const EditorInspectorPanel = () => {
                         Cancel draft
                       </InspectorActionButton>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <StatTile
-                        label="Draft points"
-                        value={String(editor.draftPoints.length)}
-                        tone="blue"
-                      />
-                      <StatTile
-                        label="Minimum needed"
-                        value={editor.activeTool === "wall" ? "2" : "3"}
-                      />
-                    </div>
+                    <p className="text-sm text-slate-600">
+                      {editor.draftPoints.length} /{" "}
+                      {editor.activeTool === "wall" ? 2 : 3} points
+                    </p>
                   </PanelCard>
                 ) : null}
               </>
@@ -232,36 +201,19 @@ export const EditorInspectorPanel = () => {
             {editor.selectedNode ? (
               <>
                 <PanelCard
-                  title="Node overview"
-                  subtitle="Type, identity, and purpose"
+                  title="Node"
+                  subtitle={
+                    nodeKindLabels[editor.selectedNode.kind] ??
+                    editor.selectedNode.kind
+                  }
                 >
-                  <div className="grid gap-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                    <div>
-                      <p className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                        Node kind
-                      </p>
-                      <div className="mt-2">
-                        <span className={kindBadgeClassName}>
-                          {nodeKindLabels[editor.selectedNode.kind] ??
-                            editor.selectedNode.kind}
-                        </span>
-                      </div>
-                    </div>
-                    <p className="text-sm leading-6 text-slate-700">
-                      {nodeKindDescriptions[editor.selectedNode.kind] ??
-                        "This node can be used in the map editor."}
-                    </p>
-                  </div>
-
                   {editor.selectedNode.kind === "poi" ? (
                     <>
-                      <Field
-                        label="Label"
-                        hint="Visible name shown in search and selection panels"
-                      >
+                      <Field label="Label">
                         <input
                           className={inputClassName}
                           value={editor.selectedNode.data.label}
+                          placeholder="e.g. Main reception"
                           onChange={(event: ChangeEvent<HTMLInputElement>) =>
                             editor.updateSelectedNode((node) =>
                               node.kind === "poi"
@@ -278,13 +230,11 @@ export const EditorInspectorPanel = () => {
                         />
                       </Field>
 
-                      <Field
-                        label="Category"
-                        hint="Optional classification such as reception, lab, or office"
-                      >
+                      <Field label="Category">
                         <input
                           className={inputClassName}
                           value={editor.selectedNode.data.category ?? ""}
+                          placeholder="Optional — e.g. office, lab"
                           onChange={(event: ChangeEvent<HTMLInputElement>) =>
                             editor.updateSelectedNode((node) =>
                               node.kind === "poi"
@@ -302,15 +252,13 @@ export const EditorInspectorPanel = () => {
                         />
                       </Field>
 
-                      <Field
-                        label="Keywords"
-                        hint="Comma-separated search terms for discovery"
-                      >
+                      <Field label="Keywords">
                         <input
                           className={inputClassName}
                           value={(editor.selectedNode.data.keywords ?? []).join(
                             ", ",
                           )}
+                          placeholder="Comma-separated search terms"
                           onChange={(event: ChangeEvent<HTMLInputElement>) =>
                             editor.updateSelectedNode((node) =>
                               node.kind === "poi"
@@ -332,32 +280,8 @@ export const EditorInspectorPanel = () => {
                     </>
                   ) : null}
 
-                  <label className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2.5">
-                    <span>
-                      <span className="block text-sm font-medium text-slate-900">
-                        Has QR code
-                      </span>
-                      <span className="block text-xs text-slate-500">
-                        A scannable QR sticker is placed at this node.
-                      </span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={editor.selectedNode.hasQr ?? false}
-                      onChange={() =>
-                        editor.updateSelectedNode((node) => ({
-                          ...node,
-                          hasQr: !(node.hasQr ?? false),
-                        }))
-                      }
-                    />
-                  </label>
-
                   {editor.selectedNode.kind === "portal" ? (
-                    <Field
-                      label="Portal type"
-                      hint="Defines how the node connects across floors or spaces"
-                    >
+                    <Field label="Portal type">
                       <select
                         className={inputClassName}
                         value={editor.selectedNode.data.portalKind}
@@ -384,30 +308,24 @@ export const EditorInspectorPanel = () => {
                       </select>
                     </Field>
                   ) : null}
-                </PanelCard>
 
-                {editor.selectedNode.kind === "portal" ? (
-                  <PortalConnections node={editor.selectedNode} />
-                ) : null}
+                  <label className="flex items-center justify-between gap-3">
+                    <span className="text-sm font-medium text-slate-900">
+                      Has QR code
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={editor.selectedNode.hasQr ?? false}
+                      onChange={() =>
+                        editor.updateSelectedNode((node) => ({
+                          ...node,
+                          hasQr: !(node.hasQr ?? false),
+                        }))
+                      }
+                    />
+                  </label>
 
-                {editor.selectedNode.hasQr ? (
-                  <QrExportCard
-                    buildingId={editor.map.buildingId}
-                    floorId={editor.map.floorId}
-                    nodeId={editor.selectedNode.id}
-                    label={
-                      editor.selectedNode.kind === "poi"
-                        ? editor.selectedNode.data.label
-                        : editor.selectedNode.kind === "portal"
-                          ? editor.selectedNode.data.portalKind
-                          : undefined
-                    }
-                    isPersisted={!editor.selectedNode.id.endsWith("-temp")}
-                  />
-                ) : null}
-
-                <PanelCard title="Node actions">
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2 border-t border-slate-200/70 pt-3">
                     <InspectorActionButton
                       tone="primary"
                       icon="timeline"
@@ -430,108 +348,49 @@ export const EditorInspectorPanel = () => {
                   </div>
                 </PanelCard>
 
-                <PanelCard title="Node ID">
-                  <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
-                    <p className="font-mono text-[11px] text-slate-700">
-                      {editor.selectedNode.id}
-                    </p>
-                  </div>
-                </PanelCard>
+                {editor.selectedNode.kind === "portal" ? (
+                  <PortalConnections node={editor.selectedNode} />
+                ) : null}
+
+                {editor.selectedNode.hasQr ? (
+                  <QrExportCard
+                    buildingId={editor.map.buildingId}
+                    floorId={editor.map.floorId}
+                    nodeId={editor.selectedNode.id}
+                    label={
+                      editor.selectedNode.kind === "poi"
+                        ? editor.selectedNode.data.label
+                        : editor.selectedNode.kind === "portal"
+                          ? editor.selectedNode.data.portalKind
+                          : undefined
+                    }
+                    isPersisted={!editor.selectedNode.id.endsWith("-temp")}
+                  />
+                ) : null}
               </>
             ) : null}
 
             {editor.selectedEdge ? (
-              <PanelCard title="Edge overview" subtitle="Connection controls">
-                <div className="grid gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-                  <div className="grid grid-cols-[3rem_1fr] items-center gap-2">
-                    <span className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      From
-                    </span>
-                    <span className="truncate font-mono text-[11px] text-slate-900">
-                      {editor.selectedEdge.fromNodeId}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-[3rem_1fr] items-center gap-2">
-                    <span className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                      To
-                    </span>
-                    <span className="truncate font-mono text-[11px] text-slate-900">
-                      {editor.selectedEdge.toNodeId}
-                    </span>
-                  </div>
+              <PanelCard title="Edge" subtitle="Connection">
+                <Readout
+                  label="Distance"
+                  value={formatDistance(editor.selectedEdge.distanceMeters)}
+                />
+
+                <div className="border-t border-slate-200/70 pt-3">
+                  <InspectorActionButton
+                    tone="danger"
+                    icon="delete"
+                    onClick={editor.deleteSelection}
+                  >
+                    Delete
+                  </InspectorActionButton>
                 </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <StatTile
-                    label="Distance"
-                    value={formatDistance(editor.selectedEdge.distanceMeters)}
-                    tone="blue"
-                  />
-                  <StatTile
-                    label="Stroke width"
-                    value={`${editor.selectedEdge.geometry?.strokeWidth ?? 3}px`}
-                    tone="blue"
-                  />
-                </div>
-
-                <Field
-                  label="Stroke width"
-                  hint="Controls how thick the edge is drawn"
-                >
-                  <input
-                    className={inputClassName}
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={editor.selectedEdge.geometry?.strokeWidth ?? 3}
-                    onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                      editor.updateSelectedEdgeWidth(Number(event.target.value))
-                    }
-                  />
-                </Field>
-
-                <ActionButton variant="danger" onClick={editor.deleteSelection}>
-                  Delete edge
-                </ActionButton>
               </PanelCard>
             ) : null}
 
             {editor.selectedWall ? (
-              <PanelCard title="Wall overview" subtitle="Blocking geometry">
-                <div className="grid grid-cols-2 gap-2">
-                  <StatTile
-                    label="Wall points"
-                    value={`${editor.selectedWall.points.length}`}
-                    tone="blue"
-                  />
-                  <StatTile
-                    label="Blocking"
-                    value={editor.selectedWall.isBlocking ? "Yes" : "No"}
-                    tone="emerald"
-                  />
-                </div>
-
-                <label className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-                  <span>
-                    <span className="block font-medium text-slate-900">
-                      Blocking
-                    </span>
-                    <span className="block text-xs text-slate-500">
-                      Toggle whether this wall prevents movement.
-                    </span>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={editor.selectedWall.isBlocking}
-                    onChange={() =>
-                      editor.updateSelectedWall((wall) => ({
-                        ...wall,
-                        isBlocking: !wall.isBlocking,
-                      }))
-                    }
-                  />
-                </label>
-
+              <PanelCard title="Wall" subtitle="Wall segment">
                 <InspectorActionButton
                   tone="danger"
                   icon="delete"
@@ -543,11 +402,12 @@ export const EditorInspectorPanel = () => {
             ) : null}
 
             {editor.selectedRoom ? (
-              <PanelCard title="Room overview" subtitle="Room metadata">
-                <Field label="Name" hint="Human-friendly room label">
+              <PanelCard title="Room">
+                <Field label="Name">
                   <input
                     className={inputClassName}
                     value={editor.selectedRoom.name}
+                    placeholder="e.g. Conference room"
                     onChange={(event: ChangeEvent<HTMLInputElement>) =>
                       editor.updateSelectedRoom((room) => ({
                         ...room,
@@ -557,30 +417,20 @@ export const EditorInspectorPanel = () => {
                   />
                 </Field>
 
-                <div className="grid grid-cols-3 gap-2">
-                  <StatTile
-                    label="Size"
-                    value={`${editor.selectedRoom.sizeM2.toFixed(2)} m²`}
-                    tone="blue"
-                  />
-                  <StatTile
-                    label="Entries"
-                    value={`${editor.selectedRoom.entryNodeIds.length}`}
-                  />
-                  <StatTile
-                    label="Outline"
-                    value={`${editor.selectedRoom.outline?.length ?? 0} pts`}
-                    tone="emerald"
-                  />
-                </div>
+                <Readout
+                  label="Size"
+                  value={`${editor.selectedRoom.sizeM2.toFixed(2)} m²`}
+                />
 
-                <InspectorActionButton
-                  tone="danger"
-                  icon="delete"
-                  onClick={editor.deleteSelection}
-                >
-                  Delete
-                </InspectorActionButton>
+                <div className="border-t border-slate-200/70 pt-3">
+                  <InspectorActionButton
+                    tone="danger"
+                    icon="delete"
+                    onClick={editor.deleteSelection}
+                  >
+                    Delete
+                  </InspectorActionButton>
+                </div>
               </PanelCard>
             ) : null}
           </div>

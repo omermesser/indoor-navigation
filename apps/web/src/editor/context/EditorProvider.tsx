@@ -464,6 +464,22 @@ export const EditorProvider = ({
     }
   };
 
+  const updateFloor = async (floorId: ID, patch: Partial<FloorInput>) => {
+    if (Object.keys(patch).length === 0) return;
+    if (patch.name !== undefined) patch = { ...patch, name: patch.name.trim() };
+    if (!patch.name && patch.name !== undefined) return; // name went empty
+    const updated = await trackSave(api.updateFloor(floorId, patch));
+    setFloors((prev) =>
+      prev
+        .map((floor) => (floor.id === updated.id ? updated : floor))
+        .sort((a, b) => a.level - b.level),
+    );
+    // Keep the loaded map's name in sync when the active floor is updated.
+    if (floorId === map.floorId) {
+      setMap((prev) => ({ ...prev, name: updated.name, metersPerPixel: updated.metersPerPixel }));
+    }
+  };
+
   // --- Portal connections (cross-floor edges) ---
 
   const createPortalLink = (
@@ -570,6 +586,7 @@ export const EditorProvider = ({
     loadFloor,
     createFloor,
     deleteFloor,
+    updateFloor,
 
     // Portal connections
     createPortalLink,

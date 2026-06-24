@@ -177,7 +177,7 @@ export default function SignUpScreen() {
         {/* Brand */}
         <View style={styles.brand}>
           <Image
-            source={require("@/assets/images/official-icon.png")}
+            source={require("@/assets/images/icon.png")}
             style={styles.logoImage}
           />
           <Text style={styles.appTagline}>Start navigating indoors in a click.</Text>

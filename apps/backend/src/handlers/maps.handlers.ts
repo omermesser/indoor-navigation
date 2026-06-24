@@ -8,6 +8,8 @@ import {
   BuildingSchema,
   type Building,
   type BuildingsResponse,
+  type BuildingPreview,
+  type BuildingPreviewsResponse,
   type FloorsResponse,
   type FloorMap,
   type Floor,
@@ -441,6 +443,117 @@ export const getMyBuildings = async (
     name: 1,
   });
   res.json({ buildings });
+};
+
+// Minimal, batched graph previews for the dashboard cards: for each owned
+// building, the lowest-level floor's node positions and edges (as index pairs).
+// No POI/portal joins, walls, rooms, distances or geometry — ~5 indexed queries
+// total regardless of building count.
+export const getMyBuildingPreviews = async (
+  req: Request,
+  res: Response<BuildingPreviewsResponse>,
+) => {
+  const buildings = await BuildingModel.find({ ownerId: req.user!.id });
+  const buildingIds = buildings.map((b) => b.id);
+  if (buildingIds.length === 0) {
+    res.json({ previews: [] });
+    return;
+  }
+
+  // One representative floor per building: the lowest level (first auto-created).
+  const floors = await FloorModel.find({
+    buildingId: { $in: buildingIds },
+  }).sort({ level: 1 });
+  const floorByBuilding = new Map<string, string>();
+  for (const floor of floors) {
+    if (!floorByBuilding.has(floor.buildingId)) {
+      floorByBuilding.set(floor.buildingId, floor.id);
+    }
+  }
+  const floorIds = [...floorByBuilding.values()];
+
+  const [nodeDocs, edgeDocs, wallDocs, roomDocs] = await Promise.all([
+    NodeModel.find(
+      { floorId: { $in: floorIds } },
+      { position: 1, floorId: 1, kind: 1 },
+    ),
+    EdgeModel.find(
+      { floorIds: { $in: floorIds } },
+      { fromNodeId: 1, toNodeId: 1, floorId: 1 },
+    ),
+    WallModel.find({ floorId: { $in: floorIds } }, { points: 1, floorId: 1 }),
+    RoomModel.find({ floorId: { $in: floorIds } }, { outline: 1, floorId: 1 }),
+  ]);
+
+  // Group nodes per floor, preserving order and recording node id → index.
+  // Node kind is encoded as 0 = point, 1 = poi, 2 = portal for the preview.
+  const kindCode: Record<string, number> = { point: 0, poi: 1, portal: 2 };
+  const nodesByFloor = new Map<
+    string,
+    { coords: [number, number, number][]; index: Map<string, number> }
+  >();
+  for (const node of nodeDocs) {
+    let bucket = nodesByFloor.get(node.floorId);
+    if (!bucket) {
+      bucket = { coords: [], index: new Map() };
+      nodesByFloor.set(node.floorId, bucket);
+    }
+    bucket.index.set(node.id, bucket.coords.length);
+    bucket.coords.push([
+      Math.round(node.position.x),
+      Math.round(node.position.y),
+      kindCode[node.kind] ?? 0,
+    ]);
+  }
+
+  // Group edges per floor as index pairs, dropping any edge whose endpoints
+  // aren't both on that floor (e.g. cross-floor portal edges).
+  const edgesByFloor = new Map<string, [number, number][]>();
+  for (const edge of edgeDocs) {
+    const bucket = nodesByFloor.get(edge.floorId);
+    if (!bucket) continue;
+    const from = bucket.index.get(edge.fromNodeId);
+    const to = bucket.index.get(edge.toNodeId);
+    if (from === undefined || to === undefined) continue;
+    const list = edgesByFloor.get(edge.floorId) ?? [];
+    list.push([from, to]);
+    edgesByFloor.set(edge.floorId, list);
+  }
+
+  const round = (pt: { x: number; y: number }): [number, number] => [
+    Math.round(pt.x),
+    Math.round(pt.y),
+  ];
+
+  // Wall polylines (>= 2 points) and room outline polygons (>= 3 points) per floor.
+  const wallsByFloor = new Map<string, [number, number][][]>();
+  for (const wall of wallDocs) {
+    if (!wall.points || wall.points.length < 2) continue;
+    const list = wallsByFloor.get(wall.floorId) ?? [];
+    list.push(wall.points.map(round));
+    wallsByFloor.set(wall.floorId, list);
+  }
+  const roomsByFloor = new Map<string, [number, number][][]>();
+  for (const room of roomDocs) {
+    if (!room.outline || room.outline.length < 3) continue;
+    const list = roomsByFloor.get(room.floorId) ?? [];
+    list.push(room.outline.map(round));
+    roomsByFloor.set(room.floorId, list);
+  }
+
+  const previews: BuildingPreview[] = buildings.map((building) => {
+    const floorId = floorByBuilding.get(building.id);
+    const bucket = floorId ? nodesByFloor.get(floorId) : undefined;
+    return {
+      buildingId: building.id,
+      nodes: bucket?.coords ?? [],
+      edges: (floorId ? edgesByFloor.get(floorId) : undefined) ?? [],
+      walls: (floorId ? wallsByFloor.get(floorId) : undefined) ?? [],
+      rooms: (floorId ? roomsByFloor.get(floorId) : undefined) ?? [],
+    };
+  });
+
+  res.json({ previews });
 };
 
 export const updateBuilding = async (

@@ -1,0 +1,9 @@
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <polygon points="13,20 32,34 32,52 13,38" fill="#34c6a6" />
+  <polygon points="32,34 51,20 51,38 32,52" fill="#34c6a6" />
+  <path
+    d="M32,6 L51,20 L32,34 L13,20 Z M32,20 L22.5,27 L32,34 L41.5,27 Z"
+    fill="#1fb097"
+    fill-rule="evenodd"
+  />
+</svg>

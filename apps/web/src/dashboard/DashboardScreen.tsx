@@ -1,17 +1,14 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import type { Building } from "@indoor/map-types";
+import type { Building, BuildingPreview } from "@indoor/map-types";
 import { api, getApiErrorCode } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
-import { ActionButton } from "../components/ui/ActionButton";
+import { ConfirmDialog } from "../components/ui/ConfirmDialog";
+import { Logo } from "../components/ui/Logo";
+import { MapCard, type MapCardDraft } from "./MapCard";
+import { NewMapCard } from "./NewMapCard";
 
-const fieldBase =
-  "w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:ring-2";
-const fieldNormal = `${fieldBase} border-slate-200 focus:border-blue-500 focus:ring-blue-500/15`;
-const fieldError = `${fieldBase} border-rose-400 focus:border-rose-500 focus:ring-rose-500/15`;
-
-const fieldLabelClassName =
-  "text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-slate-500";
+const emptyDraft: MapCardDraft = { name: "", code: "", address: "" };
 
 const normalizeName = (value: string) => value.trim().toLowerCase();
 
@@ -23,18 +20,27 @@ export const DashboardScreen = () => {
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
-  // Id of the building currently being mutated (delete/rename), to disable its card.
-  const [busyId, setBusyId] = useState<string | null>(null);
+  // Graph previews, keyed by building id. Loaded separately so they never block
+  // the card list; cards show the glyph fallback until their preview arrives.
+  const [previews, setPreviews] = useState<Map<string, BuildingPreview>>(
+    new Map(),
+  );
 
+  // Exactly one card is mutable at a time: either an existing map (editingId) or
+  // a brand-new draft (isCreating). They share one draft + error block.
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [address, setAddress] = useState("");
+  const [draft, setDraft] = useState<MapCardDraft>(emptyDraft);
+  const [saving, setSaving] = useState(false);
   // Server-reported field errors (cleared as the user edits).
   const [nameError, setNameError] = useState("");
   const [codeError, setCodeError] = useState("");
   const [formError, setFormError] = useState("");
+
+  // Delete confirmation lives in a dialog (no native confirm/alert).
+  const [pendingDelete, setPendingDelete] = useState<Building | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -48,113 +54,151 @@ export const DashboardScreen = () => {
       .catch(() => {
         if (!cancelled) setStatus("error");
       });
+    // Previews load independently; a failure just leaves the glyph fallback.
+    api
+      .fetchMyBuildingPreviews()
+      .then((list) => {
+        if (cancelled) return;
+        setPreviews(new Map(list.map((p) => [p.buildingId, p])));
+      })
+      .catch(() => {
+        /* glyph fallback covers this */
+      });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const trimmedName = name.trim();
-  // Live, client-side guard: the user already owns a map with this name. The
-  // server enforces this too (NAME_ALREADY_EXISTS), but catching it here gives
-  // instant feedback and disables submit before a round-trip.
+  const trimmedName = draft.name.trim();
+  // Live, client-side guard: the user already owns another map with this name.
+  // The server enforces this too (NAME_ALREADY_EXISTS); catching it here gives
+  // instant feedback and disables save before a round-trip.
   const duplicateName = useMemo(
     () =>
       trimmedName.length > 0 &&
-      buildings.some((b) => normalizeName(b.name) === normalizeName(trimmedName)),
-    [buildings, trimmedName],
+      buildings.some(
+        (b) =>
+          b.id !== editingId &&
+          normalizeName(b.name) === normalizeName(trimmedName),
+      ),
+    [buildings, editingId, trimmedName],
   );
   const nameMessage =
     nameError || (duplicateName ? "You already have a map with this name." : "");
+  const canSave = !!trimmedName && !duplicateName && !saving;
 
-  const resetCreateForm = () => {
-    setName("");
-    setCode("");
-    setAddress("");
-    setNameError("");
-    setCodeError("");
-    setFormError("");
+  const resetDraft = () => {
+    setEditingId(null);
     setIsCreating(false);
+    setDraft(emptyDraft);
+    setNameError("");
+    setCodeError("");
+    setFormError("");
+    setSaving(false);
   };
 
-  const submitCreate = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!trimmedName || creating || duplicateName) return;
-    setCreating(true);
+  const startCreate = () => {
+    setEditingId(null);
+    setIsCreating(true);
+    setDraft(emptyDraft);
+    setNameError("");
+    setCodeError("");
+    setFormError("");
+  };
+
+  const startEdit = (building: Building) => {
+    setIsCreating(false);
+    setEditingId(building.id);
+    setDraft({
+      name: building.name,
+      code: building.code ?? "",
+      address: building.address ?? "",
+    });
+    setNameError("");
+    setCodeError("");
+    setFormError("");
+  };
+
+  const changeDraft = (patch: Partial<MapCardDraft>) => {
+    setDraft((prev) => ({ ...prev, ...patch }));
+    if ("name" in patch) setNameError("");
+    if ("code" in patch) setCodeError("");
+    setFormError("");
+  };
+
+  const applyApiError = (error: unknown) => {
+    const code = getApiErrorCode(error);
+    if (code === "NAME_ALREADY_EXISTS") {
+      setNameError("You already have a map with this name.");
+    } else if (code === "CODE_ALREADY_EXISTS") {
+      setCodeError("This code is already used by another map.");
+    } else {
+      setFormError("Something went wrong. Please try again.");
+    }
+  };
+
+  const save = async () => {
+    if (!canSave) return;
+    const payload = {
+      name: trimmedName,
+      code: draft.code.trim() || undefined,
+      address: draft.address.trim() || undefined,
+    };
+    setSaving(true);
     setNameError("");
     setCodeError("");
     setFormError("");
     try {
-      const building = await api.createBuilding({
-        name: trimmedName,
-        code: code.trim() || undefined,
-        address: address.trim() || undefined,
-      });
-      navigate(`/editor/${building.id}`);
-    } catch (error) {
-      const errorCode = getApiErrorCode(error);
-      if (errorCode === "NAME_ALREADY_EXISTS") {
-        setNameError("You already have a map with this name.");
-      } else if (errorCode === "CODE_ALREADY_EXISTS") {
-        setCodeError("This code is already used by another map.");
-      } else {
-        setFormError("Could not create the map. Please try again.");
+      if (isCreating) {
+        const created = await api.createBuilding(payload);
+        setBuildings((prev) => [created, ...prev]);
+      } else if (editingId) {
+        const updated = await api.updateBuilding(editingId, payload);
+        setBuildings((prev) =>
+          prev.map((b) => (b.id === updated.id ? updated : b)),
+        );
       }
-      setCreating(false);
-    }
-  };
-
-  const renameBuilding = async (building: Building) => {
-    const next = window.prompt("Rename map", building.name)?.trim();
-    if (!next || next === building.name) return;
-    // Block a clash with another of the user's maps before hitting the server.
-    const clashes = buildings.some(
-      (b) => b.id !== building.id && normalizeName(b.name) === normalizeName(next),
-    );
-    if (clashes) {
-      window.alert("You already have a map with this name.");
-      return;
-    }
-    setBusyId(building.id);
-    try {
-      const updated = await api.updateBuilding(building.id, { name: next });
-      setBuildings((prev) =>
-        prev.map((b) => (b.id === updated.id ? updated : b)),
-      );
+      resetDraft();
     } catch (error) {
-      window.alert(
-        getApiErrorCode(error) === "NAME_ALREADY_EXISTS"
-          ? "You already have a map with this name."
-          : "Could not rename the map. Please try again.",
-      );
-    } finally {
-      setBusyId(null);
+      applyApiError(error);
+      setSaving(false);
     }
   };
 
-  const deleteBuilding = async (building: Building) => {
-    const confirmed = window.confirm(
-      `Delete "${building.name}" and all of its floors and map data? This cannot be undone.`,
-    );
-    if (!confirmed) return;
-    setBusyId(building.id);
+  const requestDelete = (building: Building) => {
+    setDeleteError("");
+    setPendingDelete(building);
+  };
+
+  const cancelDelete = () => {
+    if (deleting) return;
+    setPendingDelete(null);
+    setDeleteError("");
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    const target = pendingDelete;
+    setDeleting(true);
+    setDeleteError("");
     try {
-      await api.deleteBuilding(building.id);
-      setBuildings((prev) => prev.filter((b) => b.id !== building.id));
+      await api.deleteBuilding(target.id);
+      setBuildings((prev) => prev.filter((b) => b.id !== target.id));
+      setPendingDelete(null);
+      resetDraft();
     } catch (error) {
       console.error("Failed to delete map:", error);
-      window.alert("Could not delete the map. Please try again.");
+      setDeleteError("Couldn't delete this map. Please try again.");
     } finally {
-      setBusyId(null);
+      setDeleting(false);
     }
   };
 
   return (
     <div className="min-h-dvh bg-slate-100 text-slate-900">
-      <header className="flex items-center justify-between gap-4 border-b border-slate-200 bg-slate-50 px-6 py-3">
-        <h1 className="text-lg font-bold tracking-tight text-blue-700">
-          My maps
-        </h1>
-        <div className="flex items-center gap-3">
+      <header className="flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white px-6">
+        <Logo className="h-7" />
+        <div className="flex items-center gap-2">
           {user ? (
             <span
               className="hidden max-w-40 truncate text-xs font-medium text-slate-500 sm:inline"
@@ -163,119 +207,33 @@ export const DashboardScreen = () => {
               {user.fullName}
             </span>
           ) : null}
-          <ActionButton
-            variant="ghost"
-            size="sm"
+          <button
+            type="button"
             onClick={() => {
               void logout();
             }}
+            title="Log out"
+            aria-label="Log out"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 outline-none transition hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-brand-500/40"
           >
-            Logout
-          </ActionButton>
+            <span
+              className="material-symbols-outlined leading-none"
+              style={{ fontSize: "20px" }}
+            >
+              logout
+            </span>
+          </button>
         </div>
       </header>
 
       <main className="mx-auto max-w-5xl px-6 py-8">
-        <div className="mb-6 flex items-center justify-between gap-4">
-          <p className="text-sm text-slate-500">
-            Buildings you own. Open one to edit its floors and map.
-          </p>
-          {!isCreating ? (
-            <ActionButton
-              variant="primary"
-              size="md"
-              onClick={() => setIsCreating(true)}
-            >
-              + New map
-            </ActionButton>
-          ) : null}
-        </div>
-
-        {isCreating ? (
-          <form
-            onSubmit={submitCreate}
-            className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-          >
-            <p className="mb-3 text-sm font-semibold text-slate-900">
-              New map
-            </p>
-            <div className="grid items-start gap-3 sm:grid-cols-3">
-              <label className="grid gap-1 sm:col-span-1">
-                <span className={fieldLabelClassName}>Name *</span>
-                <input
-                  autoFocus
-                  className={nameMessage ? fieldError : fieldNormal}
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    setNameError("");
-                    setFormError("");
-                  }}
-                  placeholder="e.g. Science Library"
-                  aria-invalid={!!nameMessage}
-                />
-                {nameMessage ? (
-                  <span className="text-xs text-rose-600">{nameMessage}</span>
-                ) : null}
-              </label>
-              <label className="grid gap-1 sm:col-span-1">
-                <span className={fieldLabelClassName}>Code</span>
-                <input
-                  className={codeError ? fieldError : fieldNormal}
-                  value={code}
-                  onChange={(e) => {
-                    setCode(e.target.value);
-                    setCodeError("");
-                    setFormError("");
-                  }}
-                  placeholder="optional"
-                  aria-invalid={!!codeError}
-                />
-                {codeError ? (
-                  <span className="text-xs text-rose-600">{codeError}</span>
-                ) : (
-                  <span className="text-[0.68rem] text-slate-400">
-                    Shareable code people enter on mobile to open this map.
-                  </span>
-                )}
-              </label>
-              <label className="grid gap-1 sm:col-span-1">
-                <span className={fieldLabelClassName}>Address</span>
-                <input
-                  className={fieldNormal}
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="optional"
-                />
-              </label>
-            </div>
-
-            {formError ? (
-              <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                {formError}
-              </p>
-            ) : null}
-
-            <div className="mt-4 flex justify-end gap-2">
-              <ActionButton
-                variant="ghost"
-                size="sm"
-                onClick={resetCreateForm}
-                disabled={creating}
-              >
-                Cancel
-              </ActionButton>
-              <ActionButton
-                type="submit"
-                variant="primary"
-                size="sm"
-                disabled={!trimmedName || creating || duplicateName}
-              >
-                {creating ? "Creating…" : "Create map"}
-              </ActionButton>
-            </div>
-          </form>
-        ) : null}
+        <h1 className="text-xl font-bold tracking-tight text-slate-900">
+          My maps
+        </h1>
+        <p className="mt-1 mb-6 text-sm text-slate-500">
+          Click a map to open it, or start a new one. Hover a card and use the
+          pencil to rename or remove it.
+        </p>
 
         {status === "loading" ? (
           <p className="py-16 text-center text-sm text-slate-500">Loading…</p>
@@ -283,68 +241,66 @@ export const DashboardScreen = () => {
           <p className="py-16 text-center text-sm text-rose-600">
             Couldn't load your maps. Please refresh.
           </p>
-        ) : buildings.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
-            <p className="text-sm font-medium text-slate-700">No maps yet</p>
-            <p className="mt-1 text-sm text-slate-500">
-              Create your first map to start editing floors.
-            </p>
-          </div>
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <li>
+              {isCreating ? (
+                <MapCard
+                  mode="edit"
+                  isCreate
+                  draft={draft}
+                  nameMessage={nameMessage}
+                  codeError={codeError}
+                  formError={formError}
+                  canSave={canSave}
+                  saving={saving}
+                  onChangeDraft={changeDraft}
+                  onSave={() => void save()}
+                  onCancel={resetDraft}
+                />
+              ) : (
+                <NewMapCard onClick={startCreate} />
+              )}
+            </li>
             {buildings.map((building) => {
-              const busy = busyId === building.id;
+              const editing = editingId === building.id;
               return (
-                <li
-                  key={building.id}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md"
-                >
-                  <div className="min-w-0">
-                    <p
-                      className="truncate text-base font-semibold text-slate-900"
-                      title={building.name}
-                    >
-                      {building.name}
-                    </p>
-                    <p className="mt-0.5 truncate text-xs text-slate-500">
-                      {[building.code, building.address]
-                        .filter(Boolean)
-                        .join(" · ") || "No details"}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <ActionButton
-                      variant="primary"
-                      size="sm"
-                      className="flex-1"
-                      onClick={() => navigate(`/editor/${building.id}`)}
-                      disabled={busy}
-                    >
-                      Open
-                    </ActionButton>
-                    <ActionButton
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => void renameBuilding(building)}
-                      disabled={busy}
-                    >
-                      Rename
-                    </ActionButton>
-                    <ActionButton
-                      variant="danger"
-                      size="sm"
-                      onClick={() => void deleteBuilding(building)}
-                      disabled={busy}
-                    >
-                      Delete
-                    </ActionButton>
-                  </div>
+                <li key={building.id}>
+                  <MapCard
+                    mode={editing ? "edit" : "view"}
+                    building={building}
+                    preview={previews.get(building.id)}
+                    draft={editing ? draft : emptyDraft}
+                    nameMessage={editing ? nameMessage : ""}
+                    codeError={editing ? codeError : ""}
+                    formError={editing ? formError : ""}
+                    canSave={editing ? canSave : false}
+                    saving={editing ? saving : false}
+                    onOpen={() => navigate(`/editor/${building.id}`)}
+                    onStartEdit={() => startEdit(building)}
+                    onChangeDraft={changeDraft}
+                    onSave={() => void save()}
+                    onCancel={resetDraft}
+                    onDelete={() => requestDelete(building)}
+                  />
                 </li>
               );
             })}
           </ul>
         )}
       </main>
+
+      <ConfirmDialog
+        open={!!pendingDelete}
+        title="Delete map?"
+        message={`"${pendingDelete?.name ?? ""}" and all of its floors and map data will be permanently deleted.`}
+        confirmLabel="Delete"
+        busyLabel="Deleting…"
+        busy={deleting}
+        error={deleteError}
+        onConfirm={() => void confirmDelete()}
+        onCancel={cancelDelete}
+      />
     </div>
   );
 };

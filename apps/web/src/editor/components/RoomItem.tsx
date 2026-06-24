@@ -8,6 +8,9 @@ type Props = {
   room: Room;
   isSelected: boolean;
   draggable: boolean;
+  /** When false the shape ignores pointer events (nodes/walls/rooms can be
+   *  placed on top of rooms without the room absorbing the click). */
+  listening: boolean;
   onDragStart: (event: KonvaEventObject<DragEvent>) => void;
   onDragMove: (event: KonvaEventObject<DragEvent>) => void;
   onDragEnd: (event: KonvaEventObject<DragEvent>) => void;
@@ -18,6 +21,7 @@ export const RoomItem = ({
   room,
   isSelected,
   draggable,
+  listening,
   onDragStart,
   onDragMove,
   onDragEnd,
@@ -35,6 +39,7 @@ export const RoomItem = ({
       fill={getRoomFillColor(isSelected)}
       stroke={getRoomStrokeColor(isSelected)}
       strokeWidth={2}
+      listening={listening}
       draggable={draggable}
       onDragStart={onDragStart}
       onDragMove={onDragMove}

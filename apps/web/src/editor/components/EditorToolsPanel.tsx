@@ -29,8 +29,8 @@ export const EditorToolsPanel = () => {
               className={cn(
                 "h-14 w-full min-w-0 overflow-hidden rounded-xl border-0 border-r-2 px-1 shadow-none",
                 active
-                  ? "border-r-blue-500 bg-blue-50 hover:bg-blue-50 active:bg-blue-50"
-                  : "border-r-transparent bg-transparent text-slate-500 hover:border-r-blue-400 hover:bg-blue-50 hover:text-slate-900",
+                  ? "border-r-brand-500 bg-brand-50 hover:bg-brand-50 active:bg-brand-50"
+                  : "border-r-transparent bg-transparent text-slate-500 hover:border-r-brand-400 hover:bg-brand-50 hover:text-slate-900",
               )}
               aria-label={tool}
               title={tool}
@@ -39,7 +39,7 @@ export const EditorToolsPanel = () => {
                 <ToolIcon tool={tool} active={active} />
                 <span className={cn(
                   "w-full truncate text-center text-[0.58rem] font-semibold tracking-[0.08em]",
-                  active ? "text-blue-700" : "text-slate-400",
+                  active ? "text-brand-700" : "text-slate-400",
                 )}>
                   {toolLabel}
                 </span>

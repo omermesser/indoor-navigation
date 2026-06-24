@@ -5,7 +5,7 @@ import { PanelCard } from "../../components/ui/PanelCard";
 import { InspectorActionButton } from "./InspectorActionButton";
 
 const inputClassName =
-  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15";
+  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15";
 
 const labelClassName =
   "text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-slate-500";
