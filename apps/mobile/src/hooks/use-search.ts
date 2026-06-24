@@ -35,7 +35,6 @@ export async function getLocalSearchIndex(buildingId: string): Promise<SearchRes
         buildingId: meta.building.id,
         buildingName: meta.building.name,
         floorName: floor.name,
-        description: room.description,
         tags: room.tags,
       });
     }
@@ -55,7 +54,6 @@ export async function getLocalSearchIndex(buildingId: string): Promise<SearchRes
           buildingId: meta.building.id,
           buildingName: meta.building.name,
           floorName: floor.name,
-          description: node.data.description,
           tags: node.data.tags,
         });
       }
@@ -93,9 +91,7 @@ export function useSearch(
       getLocalSearchIndex(buildingId).then((index) => {
         if (!isActive) return;
         const matches = index.filter(
-          (item) =>
-            item.name.toLowerCase().includes(trimmed) ||
-            item.description?.toLowerCase().includes(trimmed)
+          (item) => item.name.toLowerCase().includes(trimmed)
         );
         // Sort exact prefix matches first, then alphabetically
         matches.sort((a, b) => {

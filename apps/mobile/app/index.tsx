@@ -2,10 +2,13 @@ import { Redirect } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
 import { useAuth } from "@/src/auth/auth-context";
 
+import { useSelectedBuilding } from "@/src/context/selected-building-context";
+
 export default function Index() {
   const { status } = useAuth();
+  const { selectedBuildingId, hydrated } = useSelectedBuilding();
 
-  if (status === "loading") {
+  if (status === "loading" || (status === "authenticated" && !hydrated)) {
     return (
       <View
         style={{
@@ -20,5 +23,9 @@ export default function Index() {
     );
   }
 
-  return <Redirect href={status === "authenticated" ? "/maps" : "/login"} />;
+  if (status !== "authenticated") {
+    return <Redirect href="/login" />;
+  }
+
+  return <Redirect href={selectedBuildingId ? "/(tabs)" : "/maps"} />;
 }

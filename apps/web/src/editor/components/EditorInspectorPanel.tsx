@@ -28,7 +28,7 @@ const toolLabels: Record<string, string> = {
 
 const toolHelp: Record<string, string> = {
   select:
-    "Inspect and edit existing entities. Click empty canvas to deselect. Pan with middle mouse, Shift+drag, or Space+drag.",
+    "Inspect and edit existing entities. Pan with middle mouse, Shift+drag, or Space+drag.",
   point: "Place routing waypoints that shape paths through the floor plan.",
   portal: "Add access nodes for stairs, elevators, and escalators.",
   poi: "Create searchable destinations with labels and keywords.",

@@ -393,11 +393,40 @@ export const EditorProvider = ({
   };
 
   const setMetersPerPixel = (value: number) => {
-    setMap((current) => ({
-      ...current,
-      metersPerPixel:
-        Number.isFinite(value) && value > 0 ? value : current.metersPerPixel,
-    }));
+    setMap((current) => {
+      const newMpp = Number.isFinite(value) && value > 0 ? value : current.metersPerPixel;
+      if (newMpp === current.metersPerPixel) return current;
+
+      const edges = current.edges.map((edge) => {
+        const fromNode = current.nodes.find((n) => n.id === edge.fromNodeId);
+        const toNode = current.nodes.find((n) => n.id === edge.toNodeId);
+        if (fromNode && toNode) {
+          const distanceMeters = distanceBetween(fromNode.position, toNode.position) * newMpp;
+          const newEdge = { ...edge, distanceMeters };
+          if (newEdge.distanceMeters !== edge.distanceMeters) {
+            syncEntity("edge", newEdge);
+          }
+          return newEdge;
+        }
+        return edge;
+      });
+
+      const rooms = current.rooms.map((room) => {
+        const areaMeters = polygonAreaInPixels(room.outline || []) * newMpp * newMpp;
+        const newRoom = { ...room, sizeM2: Number(areaMeters.toFixed(2)) };
+        if (newRoom.sizeM2 !== room.sizeM2) {
+          syncEntity("room", newRoom);
+        }
+        return newRoom;
+      });
+
+      return {
+        ...current,
+        metersPerPixel: newMpp,
+        edges,
+        rooms,
+      };
+    });
   };
 
   const clearDraftState = () => {
@@ -476,7 +505,37 @@ export const EditorProvider = ({
     );
     // Keep the loaded map's name in sync when the active floor is updated.
     if (floorId === map.floorId) {
-      setMap((prev) => ({ ...prev, name: updated.name, metersPerPixel: updated.metersPerPixel }));
+      setMap((prev) => {
+        if (prev.metersPerPixel === updated.metersPerPixel) {
+          return { ...prev, name: updated.name };
+        }
+        
+        const newMpp = updated.metersPerPixel;
+        const edges = prev.edges.map((edge) => {
+          const fromNode = prev.nodes.find((n) => n.id === edge.fromNodeId);
+          const toNode = prev.nodes.find((n) => n.id === edge.toNodeId);
+          if (fromNode && toNode) {
+            const distanceMeters = distanceBetween(fromNode.position, toNode.position) * newMpp;
+            const newEdge = { ...edge, distanceMeters };
+            if (newEdge.distanceMeters !== edge.distanceMeters) {
+              syncEntity("edge", newEdge);
+            }
+            return newEdge;
+          }
+          return edge;
+        });
+
+        const rooms = prev.rooms.map((room) => {
+          const areaMeters = polygonAreaInPixels(room.outline || []) * newMpp * newMpp;
+          const newRoom = { ...room, sizeM2: Number(areaMeters.toFixed(2)) };
+          if (newRoom.sizeM2 !== room.sizeM2) {
+            syncEntity("room", newRoom);
+          }
+          return newRoom;
+        });
+
+        return { ...prev, name: updated.name, metersPerPixel: newMpp, edges, rooms };
+      });
     }
   };
 

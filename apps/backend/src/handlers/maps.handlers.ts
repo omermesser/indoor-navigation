@@ -205,6 +205,28 @@ export const updateFloor = async (
     { returnDocument: "after" },
   );
   if (!floor) notFound("Floor not found");
+
+  // If metersPerPixel changed, recalculate all same-floor edge distances
+  if (result.data.metersPerPixel !== undefined) {
+    const nodes = await NodeModel.find({ floorId: req.params.floorId }).lean();
+    const nodePos = new Map(nodes.map((n) => [n._id.toString(), n.position]));
+
+    const edges = await EdgeModel.find({ floorIds: { $size: 1, $in: [req.params.floorId] } });
+    await Promise.all(
+      edges.map(async (edge) => {
+        const from = nodePos.get(edge.fromNodeId);
+        const to = nodePos.get(edge.toNodeId);
+        if (from && to) {
+          const dx = to.x - from.x;
+          const dy = to.y - from.y;
+          const pixelDist = Math.sqrt(dx * dx + dy * dy);
+          edge.distanceMeters = pixelDist * result.data.metersPerPixel!;
+          await edge.save();
+        }
+      })
+    );
+  }
+
   res.json(floor);
 };
 

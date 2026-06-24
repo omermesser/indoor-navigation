@@ -196,7 +196,13 @@ export default function HomeScreen() {
 
   useEffect(() => {
     setDismissedNotFound(false);
-  }, [selectedBuildingId]);
+    setPlace(null);
+    setStart(null);
+    setIsSelectingStart(false);
+    setNavigationStarted(false);
+    setShowRoute(false);
+    setNavPanelOpen(false);
+  }, [selectedBuildingId, setPlace, setStart, setIsSelectingStart]);
   const { prefs } = usePreferences();
   const { colors, scheme } = useTheme();
   const [prefsDropdownOpen, setPrefsDropdownOpen] = useState(false);
@@ -204,7 +210,7 @@ export default function HomeScreen() {
   const effectiveMobilityMode = routeMobilityOverride ?? prefs.mobilityMode;
   const [showRoute, setShowRoute] = useState(false);
   const [navigationStarted, setNavigationStarted] = useState(false);
-  const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
+  const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string; name?: string } | null>(null);
   const [baseScale, setBaseScale] = useState(1);
   const [navPanelOpen, setNavPanelOpen] = useState(false);
   const [floorPickerExpanded, setFloorPickerExpanded] = useState(false);
@@ -663,17 +669,20 @@ export default function HomeScreen() {
       setStepIndex(0);
       return;
     }
-    const mpp = floorMap?.metersPerPixel ?? 1;
+    const metersPerPixelById = new Map<string, number>();
+    for (const f of floors) {
+      metersPerPixelById.set(f.id, f.metersPerPixel);
+    }
     const steps = computeInstructions(
       computedRoute,
       graph.nodes,
-      mpp,
+      metersPerPixelById,
       floorNameById,
       floorLevelById,
     );
     setNavSteps(steps);
     setStepIndex(0);
-  }, [computedRoute, graph.nodes, floorMap?.metersPerPixel]);
+  }, [computedRoute, graph.nodes, floors, floorNameById, floorLevelById]);
 
   useEffect(() => {
     // findRoute accepts a node id or a room id (rooms resolve to entryNodeIds).
@@ -788,7 +797,7 @@ export default function HomeScreen() {
   }, [start, floorMap]);
 
   const { userLocationPoint, userDirectionAngle } = useMemo(() => {
-    if (!computedRoute || navSteps.length === 0 || !floorMap) {
+    if (!navigationStarted || !computedRoute || navSteps.length === 0 || !floorMap) {
       return { userLocationPoint: null, userDirectionAngle: 0 };
     }
     const prevStep = stepIndex > 0 ? navSteps[stepIndex - 1] : null;
@@ -836,11 +845,11 @@ export default function HomeScreen() {
     }
 
     return { userLocationPoint: position, userDirectionAngle: directionAngle };
-  }, [computedRoute, navSteps, stepIndex, floorMap, nodeFloorById]);
+  }, [navigationStarted, computedRoute, navSteps, stepIndex, floorMap, nodeFloorById]);
 
   // Floor-independent user location — used by the "center on me" button.
   const userTrueLocation = useMemo(() => {
-    if (!computedRoute || navSteps.length === 0) return null;
+    if (!navigationStarted || !computedRoute || navSteps.length === 0) return null;
     const prevStep = stepIndex > 0 ? navSteps[stepIndex - 1] : null;
     const prevWasFloorTransition =
       prevStep?.action === "take-stairs" ||
@@ -872,7 +881,7 @@ export default function HomeScreen() {
     const node = graph.nodes.find((n) => n.id === nodeId);
     if (!node) return null;
     return { floorId, position: node.position };
-  }, [computedRoute, navSteps, stepIndex, nodeFloorById, graph.nodes]);
+  }, [navigationStarted, computedRoute, navSteps, stepIndex, nodeFloorById, graph.nodes]);
 
   const shouldCenterOnNextRender = useRef(false);
 
@@ -908,6 +917,16 @@ export default function HomeScreen() {
     const prevStart = start;
     setStart(place);
     setPlace(prevStart);
+  };
+
+  const stopNavigation = () => {
+    setNavigationStarted(false);
+    setShowRoute(false);
+    keepCenteredSV.value = false;
+    setKeepCentered(false);
+    // Do not clear navSteps or stepIndex here, so they can resume or restart
+    // from the same computed route. If they hit "X" to clear the destination,
+    // clearNavigation will clear the route.
   };
 
   const clearNavigation = () => {
@@ -957,14 +976,42 @@ export default function HomeScreen() {
   };
 
   const handleNextStep = () => {
-    setStepIndex((i) => i + 1);
-    shouldCenterOnNextRender.current = true;
+    if (stepIndex < navSteps.length - 1) {
+      const step = navSteps[stepIndex];
+      setStepIndex((i) => i + 1);
+
+      if (step.toFloorId) {
+        const targetFloor = floors.find((f) => f.id === step.toFloorId);
+        if (targetFloor) selectFloor(targetFloor);
+      }
+
+      shouldCenterOnNextRender.current = true;
+      keepCenteredSV.value = true;
+      setKeepCentered(true);
+    }
   };
 
   const handlePrevStep = () => {
-    const prevIndex = stepIndex - 1;
-    setStepIndex(prevIndex);
-    shouldCenterOnNextRender.current = true;
+    if (stepIndex > 0) {
+      const prevIndex = stepIndex - 1;
+      const prevStep = navSteps[prevIndex];
+      setStepIndex(prevIndex);
+
+      if (computedRoute && prevStep) {
+        const nodeId = computedRoute.nodeIds[prevStep.nodeIndex];
+        if (nodeId) {
+          const floorId = nodeFloorById.get(nodeId);
+          if (floorId) {
+            const targetFloor = floors.find((f) => f.id === floorId);
+            if (targetFloor) selectFloor(targetFloor);
+          }
+        }
+      }
+
+      shouldCenterOnNextRender.current = true;
+      keepCenteredSV.value = true;
+      setKeepCentered(true);
+    }
   };
 
   // Wait for building:last to hydrate before deciding — otherwise a deep-link/
@@ -999,7 +1046,10 @@ export default function HomeScreen() {
           <View style={styles.topRowLeft}>
             <Pressable
               style={[styles.mapsButton, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
-              onPress={() => router.replace("/maps")}
+              onPress={() => {
+                setIsSelectingStart(false);
+                router.replace("/maps");
+              }}
               accessibilityLabel="Switch map"
             >
               <Text style={[styles.mapsButtonText, { color: colors.text }]} numberOfLines={1}>
@@ -1046,13 +1096,21 @@ export default function HomeScreen() {
             </Pressable>
 
             {floors.length > 1 ? (
-              <Pressable style={[styles.floorPill, { backgroundColor: colors.surface }]} onPress={toggleFloorPicker}>
+              <Pressable
+                style={[styles.floorPill, { backgroundColor: colors.surface }, (!floorMap && status === "success") && { opacity: 0.7 }]}
+                onPress={toggleFloorPicker}
+                disabled={!floorMap && status === "success"}
+              >
                 <Text style={styles.floorPillText} numberOfLines={1}>{floor?.name ?? "—"}</Text>
-                <IconSymbol
-                  name={floorPickerExpanded ? "chevron.up" : "chevron.down"}
-                  size={12}
-                  color="#1cb89a"
-                />
+                {(!floorMap && status === "success") ? (
+                  <ActivityIndicator size={12} color="#1cb89a" />
+                ) : (
+                  <IconSymbol
+                    name={floorPickerExpanded ? "chevron.up" : "chevron.down"}
+                    size={12}
+                    color="#1cb89a"
+                  />
+                )}
               </Pressable>
             ) : null}
           </View>
@@ -1126,6 +1184,7 @@ export default function HomeScreen() {
             <Text style={[styles.loadingBadgeText, { color: colors.text }]}>Finding route…</Text>
           </View>
         ) : null}
+
 
         {status === "error" ? (
           <View style={styles.errorBadge}>
@@ -1241,7 +1300,8 @@ export default function HomeScreen() {
             onNextStep={handleNextStep}
             onPrevStep={handlePrevStep}
             onQrScan={handleRelocateWithQr}
-            onCancel={clearNavigation}
+            onCancel={stopNavigation}
+            onDone={clearNavigation}
             keepCentered={keepCentered}
             onCenterLocation={() => {
               keepCenteredSV.value = true;
@@ -1289,17 +1349,27 @@ export default function HomeScreen() {
               <View style={styles.navFields}>
                 <Pressable
                   style={styles.navField}
-                  onPress={() => router.push({ pathname: "/search", params: { mode: "start" } })}
+                  onPress={() => {
+                    if (!isSelectingStart) {
+                      router.push({ pathname: "/search", params: { mode: "start" } })
+                    }
+                  }}
                 >
                   <Text
-                    style={[styles.navFieldText, { color: colors.text }, !start && { color: colors.textMuted, fontWeight: "400" }]}
+                    style={[styles.navFieldText, { color: colors.text }, (!start || isSelectingStart) && { color: colors.textMuted, fontWeight: "400" }]}
                     numberOfLines={1}
                   >
-                    {start?.name ?? "Choose starting point"}
+                    {isSelectingStart ? "Choose starting point on the map" : (start?.name ?? "Choose starting point")}
                   </Text>
-                  <Pressable hitSlop={10} onPress={() => router.push("/scan")}>
-                    <IconSymbol name="qrcode.viewfinder" size={19} color={colors.textMuted} />
-                  </Pressable>
+                  {isSelectingStart ? (
+                    <Pressable hitSlop={10} onPress={() => setIsSelectingStart(false)}>
+                      <IconSymbol name="xmark" size={19} color={colors.textMuted} />
+                    </Pressable>
+                  ) : (
+                    <Pressable hitSlop={10} onPress={() => router.push("/scan")}>
+                      <IconSymbol name="qrcode.viewfinder" size={19} color={colors.textMuted} />
+                    </Pressable>
+                  )}
                 </Pressable>
 
                 <View style={[styles.navFieldDivider, { backgroundColor: colors.borderSubtle }]} />
@@ -1318,13 +1388,15 @@ export default function HomeScreen() {
               </View>
 
               {/* Swap button */}
-              <Pressable
-                style={[styles.navSwapBtn, { backgroundColor: colors.accentBg }]}
-                onPress={handleSwapEndpoints}
-                hitSlop={8}
-              >
-                <IconSymbol name="arrow.up.arrow.down" size={16} color="#1cb89a" />
-              </Pressable>
+              {!isSelectingStart && (
+                <Pressable
+                  style={[styles.navSwapBtn, { backgroundColor: colors.accentBg }]}
+                  onPress={handleSwapEndpoints}
+                  hitSlop={8}
+                >
+                  <IconSymbol name="arrow.up.arrow.down" size={16} color="#1cb89a" />
+                </Pressable>
+              )}
             </View>
 
             {/* Accessibility dropdown */}
@@ -1375,8 +1447,10 @@ export default function HomeScreen() {
                 ]}
                 disabled={!start || !place || isRouting}
                 onPress={() => {
+                  setStepIndex(0);
                   setNavigationStarted(true);
                   setShowRoute(true);
+                  shouldCenterOnNextRender.current = true;
                   keepCenteredSV.value = true;
                   setKeepCentered(true);
                 }}
@@ -1395,7 +1469,7 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
->>>>>>> main
+
     </View>
   );
 }

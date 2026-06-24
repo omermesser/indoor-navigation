@@ -38,6 +38,7 @@ const MAPPING = {
   'arrow.turn.up.left': 'turn-left',
   'arrow.turn.up.right': 'turn-right',
   'arrow.right.to.line': 'arrow-forward',
+  'arrow.up.arrow.down': 'swap-vert',
   'xmark': 'close',
 } as IconMapping;
 

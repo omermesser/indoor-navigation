@@ -37,6 +37,10 @@ export const EditorTopBar = () => {
 
   // ── panel state machine ──────────────────────────────────────────────────
   const [panelMode, setPanelMode] = useState<PanelMode>("closed");
+  const panelModeRef = useRef<PanelMode>(panelMode);
+  useEffect(() => {
+    panelModeRef.current = panelMode;
+  }, [panelMode]);
   const [editFloor, setEditFloor] = useState<Floor | null>(null);
 
   // ── shared form fields ───────────────────────────────────────────────────
@@ -130,9 +134,13 @@ export const EditorTopBar = () => {
       } else if (panelMode === "edit" && editFloor) {
         await updateFloor(editFloor.id, patch);
       }
-      openList();
+      if (panelModeRef.current !== "closed") {
+        openList();
+      }
     } catch {
-      setFormError("Something went wrong. Please try again.");
+      if (panelModeRef.current !== "closed") {
+        setFormError("Something went wrong. Please try again.");
+      }
     } finally {
       setSaving(false);
     }
@@ -192,7 +200,7 @@ export const EditorTopBar = () => {
           <button
             type="button"
             onClick={() => (isPanelOpen ? closePanel() : openList())}
-            disabled={isLoading}
+            disabled={isLoading || saving}
             aria-haspopup="menu"
             aria-expanded={isPanelOpen}
             className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-800 shadow-sm outline-none transition hover:border-slate-300 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:cursor-not-allowed disabled:opacity-50"
@@ -210,12 +218,35 @@ export const EditorTopBar = () => {
                   ? "Loading…"
                   : map.name}
             </span>
-            <span
-              className="material-symbols-outlined leading-none text-slate-400"
-              style={{ fontSize: "18px" }}
-            >
-              {isPanelOpen ? "expand_less" : "expand_more"}
-            </span>
+            {!isPanelOpen && saving ? (
+              <svg
+                className="h-[18px] w-[18px] animate-spin text-brand-600"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                />
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                />
+              </svg>
+            ) : (
+              <span
+                className="material-symbols-outlined leading-none text-slate-400"
+                style={{ fontSize: "18px" }}
+              >
+                {isPanelOpen ? "expand_less" : "expand_more"}
+              </span>
+            )}
           </button>
 
           {/* Backdrop */}

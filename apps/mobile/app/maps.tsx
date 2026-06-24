@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+} from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -43,15 +49,21 @@ function BuildingRow({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [actionsVisible, setActionsVisible] = useState(true);
 
-  useEffect(() => () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    },
+    [],
+  );
 
   return (
     <ReanimatedSwipeable
       ref={swipeRef}
       renderRightActions={() => (
-        <Pressable style={[styles.deleteAction, !actionsVisible && { opacity: 0 }]} onPress={onDelete}>
+        <Pressable
+          style={[styles.deleteAction, !actionsVisible && { opacity: 0 }]}
+          onPress={onDelete}
+        >
           <Ionicons name="trash-outline" size={20} color="#fff" />
         </Pressable>
       )}
@@ -64,7 +76,10 @@ function BuildingRow({
         }, AUTO_CLOSE_MS);
       }}
       onSwipeableClose={() => {
-        if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+        if (timerRef.current) {
+          clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
         setActionsVisible(true);
       }}
     >
@@ -72,14 +87,23 @@ function BuildingRow({
         style={[styles.recentRow, { backgroundColor: colors.surface }]}
         onPress={onPress}
       >
-        <View style={[styles.recentIcon, { backgroundColor: colors.surfaceAlt }]}>
+        <View
+          style={[styles.recentIcon, { backgroundColor: colors.surfaceAlt }]}
+        >
           <Ionicons name="business-outline" size={20} color={colors.accent} />
         </View>
         <View style={styles.recentText}>
-          <Text style={[styles.recentName, { color: colors.text }]} numberOfLines={1}>
+          <Text
+            style={[styles.recentName, { color: colors.text }]}
+            numberOfLines={1}
+          >
             {b.name}
           </Text>
-          {b.code ? <Text style={[styles.recentCode, { color: colors.textMuted }]}>{b.code}</Text> : null}
+          {b.code ? (
+            <Text style={[styles.recentCode, { color: colors.textMuted }]}>
+              {b.code}
+            </Text>
+          ) : null}
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
       </Pressable>
@@ -102,15 +126,21 @@ function ResumeRow({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [actionsVisible, setActionsVisible] = useState(true);
 
-  useEffect(() => () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    },
+    [],
+  );
 
   return (
     <ReanimatedSwipeable
       ref={swipeRef}
       renderRightActions={() => (
-        <Pressable style={[styles.deleteAction, !actionsVisible && { opacity: 0 }]} onPress={onDelete}>
+        <Pressable
+          style={[styles.deleteAction, !actionsVisible && { opacity: 0 }]}
+          onPress={onDelete}
+        >
           <Ionicons name="trash-outline" size={20} color="#fff" />
         </Pressable>
       )}
@@ -123,22 +153,36 @@ function ResumeRow({
         }, AUTO_CLOSE_MS);
       }}
       onSwipeableClose={() => {
-        if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+        if (timerRef.current) {
+          clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
         setActionsVisible(true);
       }}
     >
       <Pressable
-        style={[styles.recentRow, styles.resumeRow, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        style={[
+          styles.recentRow,
+          styles.resumeRow,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
         onPress={onPress}
       >
         <View style={[styles.recentIcon, styles.resumeIcon]}>
           <Ionicons name="navigate" size={18} color="#ffffff" />
         </View>
         <View style={styles.recentText}>
-          <Text style={[styles.recentName, { color: colors.text }]} numberOfLines={1}>
+          <Text
+            style={[styles.recentName, { color: colors.text }]}
+            numberOfLines={1}
+          >
             {b.name}
           </Text>
-          {b.code ? <Text style={[styles.recentCode, { color: colors.textMuted }]}>{b.code}</Text> : null}
+          {b.code ? (
+            <Text style={[styles.recentCode, { color: colors.textMuted }]}>
+              {b.code}
+            </Text>
+          ) : null}
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.accent} />
       </Pressable>
@@ -151,7 +195,12 @@ export default function MapsHomeScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
   const { setSelectedBuildingId } = useSelectedBuilding();
-  const { recents, loaded: recentsLoaded, refresh, removeRecent } = useRecentBuildings();
+  const {
+    recents,
+    loaded: recentsLoaded,
+    refresh,
+    removeRecent,
+  } = useRecentBuildings();
   const { colors } = useTheme();
 
   const [code, setCode] = useState("");
@@ -193,7 +242,6 @@ export default function MapsHomeScreen() {
     router.replace("/login");
   };
 
-
   const otherRecents = recents.filter((b) => b.id !== resume?.id);
   const cacheReady = recentsLoaded && resumeLoaded;
 
@@ -218,19 +266,32 @@ export default function MapsHomeScreen() {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.bg, paddingTop: insets.top + 16 }]}>
+    <View
+      style={[
+        styles.root,
+        { backgroundColor: colors.bg, paddingTop: insets.top + 16 },
+      ]}
+    >
       <View style={styles.header}>
         <View style={styles.headerTitleGroup}>
           <Text style={[styles.title, { color: colors.text }]}>My Maps</Text>
           {user ? (
-            <Text style={[styles.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
+            <Text
+              style={[styles.subtitle, { color: colors.textMuted }]}
+              numberOfLines={1}
+            >
               {user.fullName}
             </Text>
           ) : null}
         </View>
         <Pressable
-          style={[styles.logoutButton, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
-          onPress={() => { void handleLogout(); }}
+          style={[
+            styles.logoutButton,
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+          ]}
+          onPress={() => {
+            void handleLogout();
+          }}
           hitSlop={12}
           accessibilityLabel="Log out"
         >
@@ -246,18 +307,30 @@ export default function MapsHomeScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {/* Scan QR */}
-        <Pressable style={styles.scanButton} onPress={() => router.push("/scan")}>
+        <Pressable
+          style={styles.scanButton}
+          onPress={() => router.push("/scan")}
+        >
           <Ionicons name="qr-code-outline" size={22} color="#ffffff" />
           <Text style={styles.scanButtonText}>Scan a map QR</Text>
         </Pressable>
 
         {/* Enter code */}
         <View style={[styles.codeCard, { backgroundColor: colors.surface }]}>
-          <Text style={[styles.codeLabel, { color: colors.textSecondary }]}>Have a map code?</Text>
+          <Text style={[styles.codeLabel, { color: colors.textSecondary }]}>
+            Have a map code?
+          </Text>
           <View style={styles.codeRow}>
             <TextInput
-              style={[styles.codeInput, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder, color: colors.text }]}
-              placeholder="e.g. CH"
+              style={[
+                styles.codeInput,
+                {
+                  backgroundColor: colors.inputBg,
+                  borderColor: colors.inputBorder,
+                  color: colors.text,
+                },
+              ]}
+              placeholder="e.g. CHT"
               placeholderTextColor={colors.placeholder}
               value={code}
               onChangeText={(v) => {
@@ -284,14 +357,20 @@ export default function MapsHomeScreen() {
               )}
             </Pressable>
           </View>
-          {codeError ? <Text style={[styles.codeError, { color: colors.danger }]}>{codeError}</Text> : null}
+          {codeError ? (
+            <Text style={[styles.codeError, { color: colors.danger }]}>
+              {codeError}
+            </Text>
+          ) : null}
         </View>
 
         {cacheReady ? (
           <>
             {resume ? (
               <>
-                <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
+                <Text
+                  style={[styles.sectionLabel, { color: colors.textMuted }]}
+                >
                   Continue where you left off
                 </Text>
                 <ResumeRow
@@ -308,8 +387,14 @@ export default function MapsHomeScreen() {
 
             {otherRecents.length > 0 ? (
               <>
-                <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Recent maps</Text>
-                <Text style={[styles.sectionCaption, { color: colors.textMuted }]}>
+                <Text
+                  style={[styles.sectionLabel, { color: colors.textMuted }]}
+                >
+                  Recent maps
+                </Text>
+                <Text
+                  style={[styles.sectionCaption, { color: colors.textMuted }]}
+                >
                   Opening another map needs a connection.
                 </Text>
                 {otherRecents.map((b) => (
@@ -326,8 +411,16 @@ export default function MapsHomeScreen() {
 
             {!resume && recents.length === 0 ? (
               <View style={styles.emptyState}>
-                <Ionicons name="map-outline" size={28} color={colors.textMuted} />
-                <Text style={[styles.emptyTitle, { color: colors.textSecondary }]}>No maps yet</Text>
+                <Ionicons
+                  name="map-outline"
+                  size={28}
+                  color={colors.textMuted}
+                />
+                <Text
+                  style={[styles.emptyTitle, { color: colors.textSecondary }]}
+                >
+                  No maps yet
+                </Text>
                 <Text style={[styles.emptyHint, { color: colors.textMuted }]}>
                   Scan a QR or enter a code to open a map.
                 </Text>
@@ -410,7 +503,6 @@ const styles = StyleSheet.create({
   codeLabel: {
     fontSize: 14,
     fontWeight: "600",
-
   },
   codeRow: {
     flexDirection: "row",
@@ -424,7 +516,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
-
   },
   codeButton: {
     backgroundColor: "#1cb89a",

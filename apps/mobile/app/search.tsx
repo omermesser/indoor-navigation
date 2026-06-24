@@ -154,7 +154,7 @@ export default function SearchScreen() {
         )}
       </View>
       
-      {isStartMode && (
+      {isStartMode && isIdle && (
         <Pressable 
           style={styles.selectFromMapBtn} 
           onPress={() => {
@@ -162,8 +162,8 @@ export default function SearchScreen() {
             router.back();
           }}
         >
-          <IconSymbol name="map" size={18} color="#1d4ed8" />
-          <Text style={styles.selectFromMapText}>Select from map</Text>
+          <IconSymbol name="map" size={18} color="#1cb89a" />
+          <Text style={[styles.selectFromMapText, { color: "#1cb89a" }]}>Select from map</Text>
         </Pressable>
       )}
 

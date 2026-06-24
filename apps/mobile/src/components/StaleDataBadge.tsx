@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
   tooltip: {
     position: "absolute",
     top: 26,
-    right: 0,
+    left: -100,
     zIndex: 50,
     width: 240,
     borderRadius: 12,

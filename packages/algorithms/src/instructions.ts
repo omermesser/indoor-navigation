@@ -32,7 +32,7 @@ function isFloorChange(action: InstructionAction): boolean {
 export function computeInstructions(
   route: NavigationRoute,
   nodes: MapNode[],
-  metersPerPixel: number,
+  metersPerPixelById: Map<string, number> = new Map(),
   floorNameById: Map<string, string> = new Map(),
   floorLevelById: Map<string, number> = new Map(),
 ): RouteInstruction[] {
@@ -83,7 +83,7 @@ export function computeInstructions(
 
       result.push({
         action,
-        distanceMeters: pixelDist * metersPerPixel,
+        distanceMeters: pixelDist * (metersPerPixelById.get(curr.floorId) ?? 1),
         nodeIndex: i,
         direction: toLevel >= fromLevel ? "up" : "down",
         toFloorId: next.floorId,
@@ -119,7 +119,7 @@ export function computeInstructions(
       const pixelDist = accumulateDist(lastIdx, i);
       result.push({
         action: cross > 0 ? "turn-right" : "turn-left",
-        distanceMeters: pixelDist * metersPerPixel,
+        distanceMeters: pixelDist * (metersPerPixelById.get(curr.floorId) ?? 1),
         nodeIndex: i,
       });
       lastIdx = i;
@@ -127,9 +127,10 @@ export function computeInstructions(
   }
 
   const finalPixelDist = accumulateDist(lastIdx, n - 1);
+  const finalFloorId = routeNodes[n - 1].floorId;
   result.push({
     action: "arrive",
-    distanceMeters: finalPixelDist * metersPerPixel,
+    distanceMeters: finalPixelDist * (metersPerPixelById.get(finalFloorId) ?? 1),
     nodeIndex: n - 1,
   });
 

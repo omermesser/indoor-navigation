@@ -87,13 +87,10 @@ export const DashboardScreen = () => {
   
   const codeTooShort = trimmedCode.length > 0 && trimmedCode.length < 3;
   
-  const nameMessage =
-    nameError || (duplicateName ? "You already have a map with this name." : "");
+  const nameMessage = nameError;
+  const activeCodeError = codeError;
     
-  const activeCodeError =
-    codeError || (codeTooShort ? "Code must be at least 3 characters." : "");
-    
-  const canSave = !!trimmedName && !duplicateName && !codeTooShort && !saving;
+  const canSave = !saving;
 
   const resetDraft = () => {
     setEditingId(null);
@@ -147,15 +144,30 @@ export const DashboardScreen = () => {
 
   const save = async () => {
     if (!canSave) return;
+    
+    setNameError("");
+    setCodeError("");
+    setFormError("");
+    
+    if (!trimmedName) {
+      setNameError("Map name is required.");
+      return;
+    }
+    if (duplicateName) {
+      setNameError("You already have a map with this name.");
+      return;
+    }
+    if (codeTooShort) {
+      setCodeError("Code must be at least 3 characters.");
+      return;
+    }
+    
     const payload = {
       name: trimmedName,
       code: draft.code.trim() || undefined,
       address: draft.address.trim() || undefined,
     };
     setSaving(true);
-    setNameError("");
-    setCodeError("");
-    setFormError("");
     try {
       if (isCreating) {
         const created = await api.createBuilding(payload);

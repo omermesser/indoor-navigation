@@ -206,6 +206,11 @@ export const MapCard = (props: MapCardProps) => {
       </div>
 
       <div className="relative z-0 min-w-0 p-4">
+        {error ? (
+          <p className="absolute left-0 right-0 top-0 -translate-y-full bg-rose-600/90 text-white text-xs px-4 py-1.5 font-medium shadow-sm backdrop-blur-sm z-20">
+            {error}
+          </p>
+        ) : null}
         <input
           ref={nameRef}
           className={`${nameBase} border-slate-200 transition placeholder:font-medium placeholder:text-slate-300 focus:border-brand-500`}
@@ -237,13 +242,6 @@ export const MapCard = (props: MapCardProps) => {
           />
         </div>
       </div>
-
-      {/* Errors overlay the card bottom so the view↔edit transition never reflows. */}
-      {error ? (
-        <p className="absolute inset-x-4 bottom-2 truncate bg-white/95 text-xs text-rose-600">
-          {error}
-        </p>
-      ) : null}
     </form>
   );
 };
