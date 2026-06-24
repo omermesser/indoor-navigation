@@ -6,12 +6,12 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 // Per-action accent color — used for the top zone bg, progress fill, and primary button
 const ACTION_COLOR: Record<InstructionAction, string> = {
   straight:        "#1cb89a",
-  "turn-left":     "#f97316",
+  "turn-left":     "#3b82f6",
   "turn-right":    "#3b82f6",
   arrive:          "#16a34a",
-  "take-stairs":   "#8b5cf6",
-  "take-elevator": "#6366f1",
-  "take-escalator":"#ec4899",
+  "take-stairs":   "#f97316",
+  "take-elevator": "#f97316",
+  "take-escalator":"#f97316",
 };
 
 const ACTION_LABEL: Record<InstructionAction, string> = {
@@ -98,6 +98,7 @@ interface Props {
   onQrScan: () => void;
   onCancel: () => void;
   onCenterLocation: () => void;
+  keepCentered: boolean;
 }
 
 export default function InstructionBanner({
@@ -115,6 +116,7 @@ export default function InstructionBanner({
   onQrScan,
   onCancel,
   onCenterLocation,
+  keepCentered,
 }: Props) {
   const [expanded, setExpanded] = useState(false);
 
@@ -154,10 +156,14 @@ export default function InstructionBanner({
             />
           </Pressable>
           <View style={styles.topButtons}>
-            <Pressable style={styles.topIconBtn} onPress={onCenterLocation} hitSlop={8}>
+            <Pressable
+              style={[styles.topIconBtn, keepCentered && styles.topIconBtnActive]}
+              onPress={onCenterLocation}
+              hitSlop={8}
+            >
               <Image
                 source={require("@/assets/images/center-icon.png")}
-                style={styles.topCenterIcon}
+                style={[styles.topCenterIcon, keepCentered && styles.topCenterIconActive]}
               />
             </Pressable>
             <Pressable style={styles.topIconBtn} onPress={onToggleRoute} hitSlop={8}>
@@ -279,7 +285,7 @@ export default function InstructionBanner({
                 style={[styles.prevBtn, { borderColor: accentColor }]}
                 onPress={onPrevStep}
               >
-                <IconSymbol name="chevron.left.forwardslash.chevron.right" size={15} color={accentColor} />
+                <IconSymbol name="arrow.left.to.line" size={17} color={accentColor} />
                 <Text style={[styles.prevBtnText, { color: accentColor }]}>Previous</Text>
               </Pressable>
             ) : null}
@@ -352,6 +358,12 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     tintColor: "rgba(255,255,255,0.9)",
+  },
+  topIconBtnActive: {
+    backgroundColor: "rgba(255,255,255,0.45)",
+  },
+  topCenterIconActive: {
+    tintColor: "#ffffff",
   },
   topCancelBtn: {
     width: 32,

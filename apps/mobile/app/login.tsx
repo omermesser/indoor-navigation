@@ -16,12 +16,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/auth/auth-context";
-import { Logo } from "@/src/components/Logo";
+import { useTheme } from "@/src/hooks/use-theme";
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { signIn } = useAuth();
+  const { colors } = useTheme();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -47,14 +48,8 @@ export default function LoginScreen() {
     setGeneralError("");
 
     let hasError = false;
-    if (!email.trim()) {
-      setEmailError("Email is required.");
-      hasError = true;
-    }
-    if (!password) {
-      setPasswordError("Password is required.");
-      hasError = true;
-    }
+    if (!email.trim()) { setEmailError("Email is required."); hasError = true; }
+    if (!password)     { setPasswordError("Password is required."); hasError = true; }
     if (hasError) return;
 
     setLoading(true);
@@ -63,36 +58,36 @@ export default function LoginScreen() {
       router.replace("/maps");
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
-      if (code === "INVALID_CREDENTIALS") {
-        setGeneralError("Invalid email or password. Please try again.");
-      } else {
-        setGeneralError("Something went wrong. Please try again.");
-      }
+      setGeneralError(
+        code === "INVALID_CREDENTIALS"
+          ? "Invalid email or password. Please try again."
+          : "Something went wrong. Please try again.",
+      );
     } finally {
       setLoading(false);
     }
   }
 
-  const emailInputStyle = [
-    styles.inputWrapper,
-    emailFocused && !emailError && styles.inputWrapperFocused,
-    emailError ? styles.inputWrapperError : null,
-  ];
+  function inputWrapperStyle(focused: boolean, error: string) {
+    return [
+      styles.inputWrapper,
+      { backgroundColor: colors.inputBg, borderColor: colors.inputBorder },
+      focused && !error && { borderColor: colors.accent, backgroundColor: colors.accentBg },
+      error ? { borderColor: colors.danger, backgroundColor: colors.dangerBg } : null,
+    ];
+  }
 
-  const passwordInputStyle = [
-    styles.inputWrapper,
-    passwordFocused && !passwordError && styles.inputWrapperFocused,
-    passwordError ? styles.inputWrapperError : null,
-  ];
-
-  const emailIconColor = emailError ? "#c0392b" : emailFocused ? "#1cb89a" : "#b0bec5";
-  const passwordIconColor = passwordError ? "#c0392b" : passwordFocused ? "#1cb89a" : "#b0bec5";
+  function iconColor(focused: boolean, error: string) {
+    if (error) return colors.danger;
+    if (focused) return colors.accent;
+    return colors.placeholder;
+  }
 
   const loginDisabled = loading || (!email.trim() && !password);
 
   return (
     <KeyboardAvoidingView
-      style={styles.root}
+      style={[styles.root, { backgroundColor: colors.bg }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <ScrollView
@@ -106,23 +101,24 @@ export default function LoginScreen() {
       >
         {/* Brand */}
         <View style={styles.brand}>
-          <Logo size={56} />
+          <Image source={require("@/assets/images/official-icon.png")} style={styles.logoImage} />
+          <Text style={[styles.appTagline, { color: colors.textMuted }]}>Find your way, anywhere inside.</Text>
         </View>
 
         {/* Form */}
         <View style={styles.form}>
-          <Text style={styles.formHeading}>Welcome back</Text>
-          <Text style={styles.formSubheading}>Sign in to continue</Text>
+          <Text style={[styles.formHeading, { color: colors.text }]}>Welcome back</Text>
+          <Text style={[styles.formSubheading, { color: colors.textMuted }]}>Sign in to continue</Text>
 
           {/* Email */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.label}>Email</Text>
-            <View style={emailInputStyle}>
-              <Ionicons name="mail-outline" size={18} color={emailIconColor} />
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Email</Text>
+            <View style={inputWrapperStyle(emailFocused, emailError)}>
+              <Ionicons name="mail-outline" size={18} color={iconColor(emailFocused, emailError)} />
               <TextInput
-                style={styles.input}
+                style={[styles.input, { color: colors.text }]}
                 placeholder="Enter your email"
-                placeholderTextColor="#b0bec5"
+                placeholderTextColor={colors.placeholder}
                 value={email}
                 onChangeText={(v) => { setEmail(v); setGeneralError(""); }}
                 autoCapitalize="none"
@@ -137,20 +133,20 @@ export default function LoginScreen() {
               />
             </View>
             <View style={styles.errorSlot}>
-              {emailError ? <Text style={styles.fieldError}>{emailError}</Text> : null}
+              {emailError ? <Text style={[styles.fieldError, { color: colors.danger }]}>{emailError}</Text> : null}
             </View>
           </View>
 
           {/* Password */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.label}>Password</Text>
-            <View style={passwordInputStyle}>
-              <Ionicons name="lock-closed-outline" size={18} color={passwordIconColor} />
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Password</Text>
+            <View style={inputWrapperStyle(passwordFocused, passwordError)}>
+              <Ionicons name="lock-closed-outline" size={18} color={iconColor(passwordFocused, passwordError)} />
               <TextInput
                 ref={passwordRef}
-                style={styles.input}
+                style={[styles.input, { color: colors.text }]}
                 placeholder="Enter your password"
-                placeholderTextColor="#b0bec5"
+                placeholderTextColor={colors.placeholder}
                 value={password}
                 onChangeText={(v) => { setPassword(v); setGeneralError(""); }}
                 secureTextEntry={!passwordVisible}
@@ -164,23 +160,19 @@ export default function LoginScreen() {
                 onBlur={() => setPasswordFocused(false)}
               />
               <Pressable onPress={() => setPasswordVisible((v) => !v)} hitSlop={8}>
-                <Ionicons
-                  name={passwordVisible ? "eye-off-outline" : "eye-outline"}
-                  size={18}
-                  color="#b0bec5"
-                />
+                <Ionicons name={passwordVisible ? "eye-off-outline" : "eye-outline"} size={18} color={colors.placeholder} />
               </Pressable>
             </View>
             <View style={styles.errorSlot}>
-              {passwordError ? <Text style={styles.fieldError}>{passwordError}</Text> : null}
+              {passwordError ? <Text style={[styles.fieldError, { color: colors.danger }]}>{passwordError}</Text> : null}
             </View>
           </View>
 
           {/* General error banner */}
           {generalError ? (
-            <View style={styles.errorBanner}>
-              <Ionicons name="alert-circle-outline" size={17} color="#c0392b" />
-              <Text style={styles.errorBannerText}>{generalError}</Text>
+            <View style={[styles.errorBanner, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
+              <Ionicons name="alert-circle-outline" size={17} color={colors.danger} />
+              <Text style={[styles.errorBannerText, { color: colors.danger }]}>{generalError}</Text>
             </View>
           ) : null}
 
@@ -191,25 +183,23 @@ export default function LoginScreen() {
             disabled={loginDisabled}
           >
             {loading ? <ActivityIndicator size="small" color="#ffffff" /> : null}
-            <Text style={styles.loginButtonText}>
-              {loading ? "Signing in..." : "Login"}
-            </Text>
+            <Text style={styles.loginButtonText}>{loading ? "Signing in..." : "Login"}</Text>
           </Pressable>
 
           {/* Divider */}
           <View style={styles.divider}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>or</Text>
-            <View style={styles.dividerLine} />
+            <View style={[styles.dividerLine, { backgroundColor: colors.borderSubtle }]} />
+            <Text style={[styles.dividerText, { color: colors.placeholder }]}>or</Text>
+            <View style={[styles.dividerLine, { backgroundColor: colors.borderSubtle }]} />
           </View>
 
           {/* Create Account */}
           <Pressable
-            style={styles.createAccountButton}
+            style={[styles.createAccountButton, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}
             onPress={() => router.push("/sign-up")}
             disabled={loading}
           >
-            <Text style={styles.createAccountButtonText}>Create an Account</Text>
+            <Text style={[styles.createAccountButtonText, { color: colors.accent }]}>Create an Account</Text>
           </Pressable>
         </View>
       </ScrollView>
@@ -220,7 +210,6 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#ffffff",
   },
   scrollContent: {
     flexGrow: 1,
@@ -239,7 +228,6 @@ const styles = StyleSheet.create({
   },
   appTagline: {
     fontSize: 14,
-    color: "#74b5a5",
     fontWeight: "400",
   },
   form: {
@@ -248,13 +236,11 @@ const styles = StyleSheet.create({
   formHeading: {
     fontSize: 26,
     fontWeight: "700",
-    color: "#0a3d30",
     marginBottom: 4,
     textAlign: "left",
   },
   formSubheading: {
     fontSize: 14,
-    color: "#74b5a5",
     marginBottom: 28,
     textAlign: "left",
   },
@@ -264,33 +250,21 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#4a6080",
     marginBottom: 8,
     letterSpacing: 0.2,
   },
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f7fafc",
     borderWidth: 1.5,
-    borderColor: "#e8eef4",
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 14,
     gap: 10,
   },
-  inputWrapperFocused: {
-    borderColor: "#1cb89a",
-    backgroundColor: "#f0f5ff",
-  },
-  inputWrapperError: {
-    borderColor: "#c0392b",
-    backgroundColor: "#fff5f5",
-  },
   input: {
     flex: 1,
     fontSize: 15,
-    color: "#0a3d30",
     padding: 0,
   },
   errorSlot: {
@@ -301,12 +275,9 @@ const styles = StyleSheet.create({
   },
   fieldError: {
     fontSize: 12,
-    color: "#c0392b",
   },
   errorBanner: {
-    backgroundColor: "#fff0f0",
     borderWidth: 1,
-    borderColor: "#f5c6c6",
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -318,7 +289,6 @@ const styles = StyleSheet.create({
   errorBannerText: {
     flex: 1,
     fontSize: 13,
-    color: "#c0392b",
     fontWeight: "500",
   },
   loginButton: {
@@ -355,24 +325,19 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: "#e8eef4",
   },
   dividerText: {
     fontSize: 13,
-    color: "#b0bec5",
     fontWeight: "500",
   },
   createAccountButton: {
     borderWidth: 1.5,
-    borderColor: "#e8eef4",
     borderRadius: 12,
     paddingVertical: 16,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#f7fafc",
   },
   createAccountButtonText: {
-    color: "#1cb89a",
     fontSize: 16,
     fontWeight: "700",
   },
