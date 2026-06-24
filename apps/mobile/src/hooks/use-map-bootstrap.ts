@@ -51,6 +51,8 @@ export interface MapBootstrapState {
   usingCachedData: boolean;
   /** True when one or more floors could not be loaded at all (no fresh fetch, no cache). */
   hasMissingFloors: boolean;
+  /** True if the requested map returned a 404 NOT_FOUND from the server. */
+  mapNotFound: boolean;
 }
 
 // Merge loaded floors into one graph, deduped by id (cross-floor portal edges
@@ -115,7 +117,21 @@ async function pruneCacheToBuilding(
   }
 }
 
-async function loadCachedMeta(buildingId: string): Promise<CachedMeta | null> {
+export async function deleteCachedBuilding(buildingId: string): Promise<void> {
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const allDrop = keys.filter(
+      (k) =>
+        (k.startsWith("building:") && k.endsWith(":meta")) ||
+        k.startsWith("floor_map:"),
+    );
+    await AsyncStorage.multiRemove(allDrop);
+  } catch {
+    // Best-effort cache.
+  }
+}
+
+export async function loadCachedMeta(buildingId: string): Promise<CachedMeta | null> {
   try {
     const raw = await AsyncStorage.getItem(metaKey(buildingId));
     return raw ? (JSON.parse(raw) as CachedMeta) : null;
@@ -172,6 +188,7 @@ export function useMapBootstrap(): MapBootstrapState & {
   const [missingFloorIds, setMissingFloorIds] = useState<Set<string>>(
     new Set(),
   );
+  const [mapNotFound, setMapNotFound] = useState(false);
   const [loadSettled, setLoadSettled] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const { selectedBuildingId } = useSelectedBuilding();
@@ -319,6 +336,7 @@ export function useMapBootstrap(): MapBootstrapState & {
       setErrorMessage(null);
       setStaleFloorIds(new Set());
       setMissingFloorIds(new Set());
+      setMapNotFound(false);
       setLoadSettled(false);
 
       const paintedFromCache = await hydrateFromCache();
@@ -328,9 +346,11 @@ export function useMapBootstrap(): MapBootstrapState & {
 
       try {
         await revalidate();
-      } catch {
+      } catch (e: any) {
         if (!isActive) return;
-        if (!paintedFromCache) {
+        if (e.code === "NOT_FOUND") {
+          setMapNotFound(true);
+        } else if (!paintedFromCache) {
           setStatus("error");
           setErrorMessage(
             "No saved map yet — connect to the internet once to download this building.",
@@ -381,6 +401,7 @@ export function useMapBootstrap(): MapBootstrapState & {
     loadSettled,
     usingCachedData: fromCache || staleFloorIds.size > 0,
     hasMissingFloors: missingFloorIds.size > 0,
+    mapNotFound,
     reload,
     selectFloor,
   };

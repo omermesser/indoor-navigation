@@ -41,7 +41,8 @@ const detailBase =
   "appearance-none border-x-0 border-t-0 border-b bg-transparent p-0 text-xs leading-tight outline-none";
 
 const formatDetails = (building?: Building) =>
-  [building?.code, building?.address].filter(Boolean).join(" · ") || "No details";
+  [building?.code, building?.address].filter(Boolean).join(" · ") ||
+  "No details";
 
 export const MapCard = (props: MapCardProps) => {
   const {

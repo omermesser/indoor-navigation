@@ -23,6 +23,7 @@ import { useRecentSearches } from "@/src/hooks/use-recent-searches";
 import { useFavorites } from "@/src/hooks/use-favorites";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
 import { useSelectedBuilding } from "@/src/context/selected-building-context";
+import { usePreferences } from "@/src/hooks/use-preferences";
 
 type Tab = "all" | "favorites";
 
@@ -53,7 +54,7 @@ export default function SearchScreen() {
 
   const isIdle = query.trim().length < 2;
 
-  const { selectedBuildingId } = useSelectedBuilding();
+  const { selectedBuildingId, setSelectedBuildingId } = useSelectedBuilding();
   const buildingScope = selectedBuildingId ?? undefined;
 
   const { results, status } = useSearch(query, buildingScope);
@@ -63,25 +64,37 @@ export default function SearchScreen() {
   );
   const { recents, addRecent } = useRecentSearches();
   const { favorites, isFavorite, toggleFavorite } = useFavorites();
+  const { prefs } = usePreferences();
 
-  const { setPlace, setStart } = useSelectedPlace();
+  const { setPlace, setStart, setIsSelectingStart } = useSelectedPlace();
+
+  const visibleRecents = prefs.showOtherBuildingRecents
+    ? recents
+    : recents.filter((r) => r.buildingId === selectedBuildingId);
 
   function handleSelect(item: SearchResult) {
     addRecent(item);
+    
+    const targetBuildingId = item.buildingId || selectedBuildingId;
+    if (targetBuildingId && targetBuildingId !== selectedBuildingId) {
+      setSelectedBuildingId(targetBuildingId);
+    }
+    
     if (isStartMode) {
       setStart(placeFrom(item));
+      setIsSelectingStart(false);
+      router.back();
     } else {
       setPlace(placeFrom(item));
+      router.back();
     }
-    router.back();
   }
 
   function placeFrom(result: SearchResult) {
-    // Search is scoped to the open map, so results belong to the current building.
     return {
       id: result.id,
       kind: result.kind,
-      buildingId: selectedBuildingId ?? "",
+      buildingId: result.buildingId || (selectedBuildingId ?? ""),
       floorId: result.floorId,
       nodeId: result.nodeId,
       name: result.name,
@@ -105,9 +118,14 @@ export default function SearchScreen() {
       ]}
     >
       <View style={styles.topRow}>
-        <Text style={styles.title}>
-          {isStartMode ? "Choose a starting point" : "Search"}
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Pressable onPress={() => router.back()} hitSlop={12}>
+            <IconSymbol name="chevron.left" size={24} color="#0a3d30" />
+          </Pressable>
+          <Text style={styles.title}>
+            {isStartMode ? "Choose a starting point" : "Search"}
+          </Text>
+        </View>
         <HamburgerMenu />
       </View>
 
@@ -121,7 +139,25 @@ export default function SearchScreen() {
           value={query}
           onChangeText={setQuery}
         />
+        {isStartMode && (
+          <Pressable onPress={() => router.push("/scan")} style={styles.scanButton}>
+            <IconSymbol name="qrcode.viewfinder" size={20} color="#74b5a5" />
+          </Pressable>
+        )}
       </View>
+      
+      {isStartMode && (
+        <Pressable 
+          style={styles.selectFromMapBtn} 
+          onPress={() => {
+            setIsSelectingStart(true);
+            router.back();
+          }}
+        >
+          <IconSymbol name="map" size={18} color="#1d4ed8" />
+          <Text style={styles.selectFromMapText}>Select from map</Text>
+        </Pressable>
+      )}
 
       {/* Tab bar */}
       <View style={styles.tabRow}>
@@ -246,11 +282,11 @@ export default function SearchScreen() {
             </View>
           )}
 
-          {isIdle && !activeFilter && recents.length > 0 && (
+          {isIdle && !activeFilter && visibleRecents.length > 0 && (
             <View style={styles.listContainer}>
               <Text style={styles.sectionLabel}>Recents</Text>
               <FlatList
-                data={recents}
+                data={visibleRecents}
                 keyboardShouldPersistTaps="handled"
                 keyExtractor={(item) => `recent:${item.kind}:${item.id}`}
                 renderItem={({ item }) => (
@@ -364,6 +400,25 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     color: "#0a3d30",
+  },
+  scanButton: {
+    padding: 4,
+  },
+  selectFromMapBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 10,
+    backgroundColor: "#e0e7ff",
+    alignSelf: "flex-start",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+  },
+  selectFromMapText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#1d4ed8",
   },
   tabRow: {
     flexDirection: "row",

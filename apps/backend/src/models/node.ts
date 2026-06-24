@@ -73,6 +73,8 @@ const PortalDataSchema = new mongoose.Schema(
       index: true,
     },
     portalKind: { type: String, required: true },
+    // Optional human-readable label (editor-only, helps identify portals across floors).
+    label: { type: String },
   },
   { toJSON: transform, toObject: transform },
 );

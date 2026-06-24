@@ -73,6 +73,7 @@ export interface SearchResult {
   id: string;
   kind: SearchResultKind;
   name: string;
+  buildingId: string;
   buildingName: string;
   floorName: string;
   floorId: string;

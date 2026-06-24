@@ -70,6 +70,7 @@ export const DashboardScreen = () => {
   }, []);
 
   const trimmedName = draft.name.trim();
+  const trimmedCode = draft.code.trim();
   // Live, client-side guard: the user already owns another map with this name.
   // The server enforces this too (NAME_ALREADY_EXISTS); catching it here gives
   // instant feedback and disables save before a round-trip.
@@ -83,9 +84,16 @@ export const DashboardScreen = () => {
       ),
     [buildings, editingId, trimmedName],
   );
+  
+  const codeTooShort = trimmedCode.length > 0 && trimmedCode.length < 3;
+  
   const nameMessage =
     nameError || (duplicateName ? "You already have a map with this name." : "");
-  const canSave = !!trimmedName && !duplicateName && !saving;
+    
+  const activeCodeError =
+    codeError || (codeTooShort ? "Code must be at least 3 characters." : "");
+    
+  const canSave = !!trimmedName && !duplicateName && !codeTooShort && !saving;
 
   const resetDraft = () => {
     setEditingId(null);
@@ -250,7 +258,7 @@ export const DashboardScreen = () => {
                   isCreate
                   draft={draft}
                   nameMessage={nameMessage}
-                  codeError={codeError}
+                  codeError={activeCodeError}
                   formError={formError}
                   canSave={canSave}
                   saving={saving}
@@ -272,7 +280,7 @@ export const DashboardScreen = () => {
                     preview={previews.get(building.id)}
                     draft={editing ? draft : emptyDraft}
                     nameMessage={editing ? nameMessage : ""}
-                    codeError={editing ? codeError : ""}
+                    codeError={editing ? activeCodeError : ""}
                     formError={editing ? formError : ""}
                     canSave={editing ? canSave : false}
                     saving={editing ? saving : false}

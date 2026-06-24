@@ -17,7 +17,7 @@ import { resolveScannedValue } from "@/src/qr/resolve-qr";
 export default function ScanScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { setStart } = useSelectedPlace();
+  const { place, setPlace, setStart } = useSelectedPlace();
   const { setSelectedBuildingId } = useSelectedBuilding();
   const [permission, requestPermission] = useCameraPermissions();
   const [error, setError] = useState<string | null>(null);

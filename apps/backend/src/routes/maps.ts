@@ -19,7 +19,6 @@ router.get("/buildings/by-code/:code", handlers.getBuildingByCode);
 router.get("/buildings/:buildingId", handlers.getBuildingById);
 router.get("/buildings/:buildingId/floors", handlers.getFloorsByBuilding);
 router.get("/floors/:floorId/map", handlers.getFloorMap);
-router.get("/search", handlers.searchPlaces);
 
 // --- Building CRUD: auth required; mutations restricted to the owner ---
 router.post("/buildings", requireAuth, handlers.createBuilding);

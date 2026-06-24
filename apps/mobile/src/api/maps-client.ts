@@ -155,28 +155,6 @@ export async function fetchFloorMap(floorId: string): Promise<FloorMap> {
   return request<FloorMap>(`/api/floors/${encodeURIComponent(floorId)}/map`);
 }
 
-// buildingId scopes results to a single map (the one the user has open).
-function buildingScopeParam(buildingId?: string): string {
-  return buildingId ? `&buildingId=${encodeURIComponent(buildingId)}` : "";
-}
-
-export async function fetchSearch(
-  query: string,
-  buildingId?: string,
-): Promise<SearchResponse> {
-  return request<SearchResponse>(
-    `/api/search?q=${encodeURIComponent(query)}${buildingScopeParam(buildingId)}`,
-  );
-}
-
-export async function fetchByTag(
-  tag: string,
-  buildingId?: string,
-): Promise<SearchResponse> {
-  return request<SearchResponse>(
-    `/api/search?tag=${encodeURIComponent(tag)}${buildingScopeParam(buildingId)}`,
-  );
-}
 
 export async function registerUser(req: RegisterRequest): Promise<AuthResponse> {
   return post<AuthResponse>("/api/auth/register", req);

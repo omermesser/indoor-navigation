@@ -36,8 +36,12 @@ export default function SettingsScreen() {
     >
       {/* Header */}
       <View style={styles.header}>
-        <View style={styles.backButton} />
-        <Text style={styles.title}>Settings</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Pressable onPress={() => router.back()} hitSlop={12}>
+            <Ionicons name="chevron-back" size={24} color="#0a3d30" />
+          </Pressable>
+          <Text style={styles.title}>Settings</Text>
+        </View>
         <HamburgerMenu />
       </View>
 
@@ -81,6 +85,25 @@ export default function SettingsScreen() {
             desc={opt.desc}
             selected={prefs.theme === opt.value}
             onPress={() => update({ theme: opt.value })}
+          />
+        ))}
+      </SectionCard>
+
+      {/* Search */}
+      <SectionCard title="Search">
+        <Text style={styles.sectionDesc}>Recent searches visibility</Text>
+        {(
+          [
+            { value: false, label: "Current building only", desc: "Only show recents from the active map" },
+            { value: true,  label: "All buildings",         desc: "Show recents from all buildings" },
+          ] as { value: boolean; label: string; desc: string }[]
+        ).map((opt) => (
+          <RadioRow
+            key={String(opt.value)}
+            label={opt.label}
+            desc={opt.desc}
+            selected={prefs.showOtherBuildingRecents === opt.value}
+            onPress={() => update({ showOtherBuildingRecents: opt.value })}
           />
         ))}
       </SectionCard>

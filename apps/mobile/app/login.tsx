@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/auth/auth-context";
+import { Logo } from "@/src/components/Logo";
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
@@ -105,11 +106,7 @@ export default function LoginScreen() {
       >
         {/* Brand */}
         <View style={styles.brand}>
-          <Image
-            source={require("@/assets/images/icon.png")}
-            style={styles.logoImage}
-          />
-          <Text style={styles.appTagline}>Find your way, anywhere inside.</Text>
+          <Logo size={56} />
         </View>
 
         {/* Form */}

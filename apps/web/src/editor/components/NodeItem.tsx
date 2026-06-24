@@ -10,7 +10,7 @@ const extractNodeText = (node: MapNode): string | undefined => {
 
   switch (node.kind) {
     case "portal":
-      value = node.data.portalKind;
+      value = node.data.label || node.data.portalKind;
       break;
     case "poi":
       value = node.data.label;

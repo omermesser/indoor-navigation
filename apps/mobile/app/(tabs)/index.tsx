@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -11,9 +11,14 @@ import {
   View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { useSharedValue } from "react-native-reanimated";
+import {
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  runOnJS,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Redirect, useRouter } from "expo-router";
+import { Redirect, useRouter, useLocalSearchParams } from "expo-router";
 
 import SkiaMapCanvas from "@/src/components/map/skia-map-canvas";
 import { StaleDataBadge } from "@/src/components/StaleDataBadge";
@@ -22,6 +27,8 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { HamburgerMenu } from "@/src/components/HamburgerMenu";
 import { useSelectedPlace } from "@/src/context/selected-place-context";
 import { useSelectedBuilding } from "@/src/context/selected-building-context";
+import { removeRecentBuilding } from "@/src/hooks/use-recent-buildings";
+import { deleteCachedBuilding } from "@/src/hooks/use-map-bootstrap";
 import { usePreferences } from "@/src/hooks/use-preferences";
 import { findRoute, computeInstructions } from "@indoor/algorithms";
 import type { RouteInstruction } from "@indoor/algorithms";
@@ -51,7 +58,8 @@ function floorBounds(
   if (!map) return null;
   const pts: Pt[] = [];
   for (const n of map.nodes) pts.push(n.position);
-  for (const r of map.rooms) if (r.outline) for (const p of r.outline) pts.push(p);
+  for (const r of map.rooms)
+    if (r.outline) for (const p of r.outline) pts.push(p);
   for (const w of map.walls) for (const p of w.points) pts.push(p);
   if (pts.length === 0) return null;
   let minX = Infinity;
@@ -110,7 +118,11 @@ function computeInitialView(
     (canvasH - 2 * FIT_PADDING) / hSrc,
   );
   const mpp = map.metersPerPixel || 1;
-  const scale = clamp(fit, COMFORT_MIN_PX_PER_M * mpp, COMFORT_MAX_PX_PER_M * mpp);
+  const scale = clamp(
+    fit,
+    COMFORT_MIN_PX_PER_M * mpp,
+    COMFORT_MAX_PX_PER_M * mpp,
+  );
   const cx = (b.minX + b.maxX) / 2;
   const cy = (b.minY + b.maxY) / 2;
   return {
@@ -146,6 +158,7 @@ function placeSourcePoint(
 
 export default function HomeScreen() {
   const router = useRouter();
+
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const {
@@ -159,23 +172,48 @@ export default function HomeScreen() {
     loadSettled,
     usingCachedData,
     hasMissingFloors,
+    mapNotFound,
     reload,
     selectFloor,
   } = useMapBootstrap();
-  const { place, setPlace, start, setStart } = useSelectedPlace();
-  const { selectedBuildingId, hydrated: buildingHydrated } =
-    useSelectedBuilding();
+
+  const [dismissedNotFound, setDismissedNotFound] = useState(false);
+
+  const {
+    place,
+    setPlace,
+    start,
+    setStart,
+    isSelectingStart,
+    setIsSelectingStart,
+  } = useSelectedPlace();
+  const {
+    selectedBuildingId,
+    setSelectedBuildingId,
+    hydrated: buildingHydrated,
+  } = useSelectedBuilding();
+
+  useEffect(() => {
+    setDismissedNotFound(false);
+  }, [selectedBuildingId]);
   const { prefs } = usePreferences();
   const [showRoute, setShowRoute] = useState(true);
-  const [pinPlace, setPinPlace] = useState<{ id: string; kind: "room" | "poi"; nodeId?: string } | null>(null);
+  const [pinPlace, setPinPlace] = useState<{
+    id: string;
+    kind: "room" | "poi";
+    nodeId?: string;
+  } | null>(null);
   const [baseScale, setBaseScale] = useState(1);
   const [navPanelOpen, setNavPanelOpen] = useState(false);
   const [floorPickerExpanded, setFloorPickerExpanded] = useState(false);
   const floorListAnim = useRef(new Animated.Value(0)).current;
-  const floorAutoCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const floorAutoCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const pendingCenterRef = useRef<{ x: number; y: number } | null>(null);
-  const prevStartRef = useRef<typeof start>(null);
-  const prevPlaceRef = useRef<typeof place>(null);
+  const prevStartRef = useRef(start);
+  const prevPlaceRef = useRef(place);
+  const ignoreNextCenter = useRef(false);
 
   // Transform shared values (read/written on the UI thread by gestures).
   const scale = useSharedValue(1);
@@ -206,7 +244,7 @@ export default function HomeScreen() {
   useEffect(() => {
     canvasWSV.value = canvasWidth;
     canvasHSV.value = canvasHeight;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvasWidth, canvasHeight]);
   useEffect(() => {
     mppSV.value = floorMap?.metersPerPixel ?? 1;
@@ -215,7 +253,7 @@ export default function HomeScreen() {
       floorCx.value = (b.minX + b.maxX) / 2;
       floorCy.value = (b.minY + b.maxY) / 2;
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [floorMap]);
 
   // Fit the floor to the viewport (comfort-clamped) on floor / size change.
@@ -227,17 +265,31 @@ export default function HomeScreen() {
     const pt = pendingCenterRef.current;
     if (pt) {
       pendingCenterRef.current = null;
-      scale.value = initial.scale;
-      angle.value = 0;
-      tx.value = canvasWidth / 2 - initial.scale * pt.x;
-      ty.value = canvasHeight / 2 - initial.scale * pt.y;
+      const mpp = floorMap.metersPerPixel ?? 1;
+      const currentScale = scale.value > 0 ? scale.value : initial.scale * 2.5;
+      const targetScale = clampScale(currentScale, mpp);
+      const clamped = clampTranslate(
+        {
+          scale: targetScale,
+          angle: 0,
+          tx: canvasWidth / 2 - targetScale * pt.x,
+          ty: canvasHeight / 2 - targetScale * pt.y,
+        },
+        floorMap,
+        canvasWidth,
+        canvasHeight,
+      );
+      scale.value = clamped.scale;
+      angle.value = clamped.angle;
+      tx.value = clamped.tx;
+      ty.value = clamped.ty;
     } else {
       scale.value = initial.scale;
       angle.value = initial.angle;
       tx.value = initial.tx;
       ty.value = initial.ty;
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [floorMap, canvasWidth, canvasHeight]);
 
   // --- JS helpers for buttons / programmatic moves (set shared values directly) ---
@@ -297,7 +349,7 @@ export default function HomeScreen() {
     if (!target) return;
     const targetFloor = floors.find((f) => f.id === target.floorId);
     if (targetFloor && floor?.id !== target.floorId) selectFloor(targetFloor);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start, place]);
 
   // Auto-open the nav panel whenever a start or destination is set.
@@ -325,31 +377,45 @@ export default function HomeScreen() {
         : !!place.nodeId && floorMap.nodes.some((n) => n.id === place.nodeId));
     setPinPlace(
       placeHere && place && place.kind !== "qr"
-        ? { id: place.id, kind: place.kind, nodeId: place.nodeId }
+        ? {
+            id: place.id,
+            kind: place.kind,
+            nodeId: place.nodeId,
+            name: place.name,
+          }
         : null,
     );
 
     let focus: typeof start | typeof place = null;
-    if (startChanged && start && start.floorId === floorMap.floorId) {
+    if (ignoreNextCenter.current) {
+      ignoreNextCenter.current = false;
+      focus = null;
+    } else if (startChanged && start && start.floorId === floorMap.floorId) {
       focus = start;
-    } else if (placeChanged && !start && place && place.floorId === floorMap.floorId) {
+    } else if (
+      placeChanged &&
+      !start &&
+      place &&
+      place.floorId === floorMap.floorId
+    ) {
       focus = place;
     } else if (placeChanged && start && start.floorId === floorMap.floorId) {
       focus = start;
     } else if (!startChanged && !placeChanged) {
       // Floor map changed (floor switch) — use start > place priority
-      focus = start && start.floorId === floorMap.floorId
-        ? start
-        : place && place.floorId === floorMap.floorId
-          ? place
-          : null;
+      focus =
+        start && start.floorId === floorMap.floorId
+          ? start
+          : place && place.floorId === floorMap.floorId
+            ? place
+            : null;
     }
 
     if (focus) {
       const p = placeSourcePoint(focus, floorMap);
       if (p) centerOn(p);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place, start, status, floorMap]);
 
   const panGesture = useMemo(
@@ -369,8 +435,12 @@ export default function HomeScreen() {
           prevPanY.value = e.translationY;
           const cos = Math.cos(angle.value);
           const sin = Math.sin(angle.value);
-          const sx = scale.value * (cos * floorCx.value - sin * floorCy.value) + tx.value;
-          const sy = scale.value * (sin * floorCx.value + cos * floorCy.value) + ty.value;
+          const sx =
+            scale.value * (cos * floorCx.value - sin * floorCy.value) +
+            tx.value;
+          const sy =
+            scale.value * (sin * floorCx.value + cos * floorCy.value) +
+            ty.value;
           tx.value += Math.min(canvasWSV.value, Math.max(0, sx)) - sx;
           ty.value += Math.min(canvasHSV.value, Math.max(0, sy)) - sy;
         }),
@@ -402,8 +472,12 @@ export default function HomeScreen() {
           ty.value = k * ty.value + (1 - k) * fy;
           const cos = Math.cos(angle.value);
           const sin = Math.sin(angle.value);
-          const sx = scale.value * (cos * floorCx.value - sin * floorCy.value) + tx.value;
-          const sy = scale.value * (sin * floorCx.value + cos * floorCy.value) + ty.value;
+          const sx =
+            scale.value * (cos * floorCx.value - sin * floorCy.value) +
+            tx.value;
+          const sy =
+            scale.value * (sin * floorCx.value + cos * floorCy.value) +
+            ty.value;
           tx.value += Math.min(canvasWSV.value, Math.max(0, sx)) - sx;
           ty.value += Math.min(canvasHSV.value, Math.max(0, sy)) - sy;
         }),
@@ -434,8 +508,12 @@ export default function HomeScreen() {
           ty.value = sinD * ndx + cosD * ndy + ay;
           const cos = Math.cos(angle.value);
           const sin = Math.sin(angle.value);
-          const sx = scale.value * (cos * floorCx.value - sin * floorCy.value) + tx.value;
-          const sy = scale.value * (sin * floorCx.value + cos * floorCy.value) + ty.value;
+          const sx =
+            scale.value * (cos * floorCx.value - sin * floorCy.value) +
+            tx.value;
+          const sy =
+            scale.value * (sin * floorCx.value + cos * floorCy.value) +
+            ty.value;
           tx.value += Math.min(canvasWSV.value, Math.max(0, sx)) - sx;
           ty.value += Math.min(canvasHSV.value, Math.max(0, sy)) - sy;
         }),
@@ -443,9 +521,106 @@ export default function HomeScreen() {
     [],
   );
 
+  const handleMapTap = useCallback(
+    (floorX: number, floorY: number, currentScale: number) => {
+      if (start && place && !isSelectingStart) return;
+      if (!floorMap || !building) return;
+
+      let closestNode: {
+        id: string;
+        name: string;
+        distance: number;
+        kind: "poi" | "room";
+      } | null = null;
+      const maxDist = 30 / currentScale;
+
+      for (const node of floorMap.nodes) {
+        if (node.kind === "poi" && node.data?.label) {
+          const dx = node.position.x - floorX;
+          const dy = node.position.y - floorY;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < maxDist) {
+            if (!closestNode || dist < closestNode.distance) {
+              closestNode = {
+                id: node.id,
+                name: node.data.label,
+                distance: dist,
+                kind: "poi",
+              };
+            }
+          }
+        }
+      }
+
+      if (closestNode) {
+        ignoreNextCenter.current = true;
+
+        const placeObj = {
+          id: closestNode.id,
+          kind: closestNode.kind,
+          buildingId: building.id,
+          floorId: floorMap.floorId,
+          nodeId: closestNode.kind === "poi" ? closestNode.id : undefined,
+          name: closestNode.name,
+        };
+
+        if (isSelectingStart) {
+          setStart(placeObj);
+          setIsSelectingStart(false);
+        } else {
+          setPlace(placeObj);
+        }
+      } else {
+      }
+    },
+    [
+      start,
+      place,
+      floorMap,
+      building,
+      setPlace,
+      setStart,
+      isSelectingStart,
+      router,
+    ],
+  );
+
+  const tapGesture = useMemo(
+    () =>
+      Gesture.Tap()
+        .maxDistance(10)
+        .maxDuration(250)
+        .onEnd((e) => {
+          "worklet";
+          const cScale = scale.value;
+          const cAngle = angle.value;
+          const cTx = tx.value;
+          const cTy = ty.value;
+
+          const dx = e.x - cTx;
+          const dy = e.y - cTy;
+          const cos = Math.cos(-cAngle);
+          const sin = Math.sin(-cAngle);
+          const cx = cos * dx - sin * dy;
+          const cy = sin * dx + cos * dy;
+          const floorX = cx / cScale;
+          const floorY = cy / cScale;
+
+          runOnJS(handleMapTap)(floorX, floorY, cScale);
+        }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scale, angle, tx, ty, handleMapTap],
+  );
+
   const mapGesture = useMemo(
-    () => Gesture.Simultaneous(panGesture, pinchGesture, rotationGesture),
-    [panGesture, pinchGesture, rotationGesture],
+    () =>
+      Gesture.Simultaneous(
+        panGesture,
+        pinchGesture,
+        rotationGesture,
+        tapGesture,
+      ),
+    [panGesture, pinchGesture, rotationGesture, tapGesture],
   );
 
   // Compute the navigation route on-device against the whole-building graph
@@ -481,7 +656,13 @@ export default function HomeScreen() {
       return;
     }
     const mpp = floorMap?.metersPerPixel ?? 1;
-    const steps = computeInstructions(computedRoute, graph.nodes, mpp, floorNameById, floorLevelById);
+    const steps = computeInstructions(
+      computedRoute,
+      graph.nodes,
+      mpp,
+      floorNameById,
+      floorLevelById,
+    );
     setNavSteps(steps);
     setStepIndex(0);
   }, [computedRoute, graph.nodes, floorMap?.metersPerPixel]);
@@ -508,15 +689,19 @@ export default function HomeScreen() {
     setIsRouting(true);
 
     const weightedEdges = graph.edges.map((edge) => {
-      const kind = portalKindById.get(edge.fromNodeId) ?? portalKindById.get(edge.toNodeId);
+      const kind =
+        portalKindById.get(edge.fromNodeId) ??
+        portalKindById.get(edge.toNodeId);
       if (!kind) return edge;
       const isStairs = kind === "stairs";
       const isElevatorLike = kind === "elevator" || kind === "escalator";
       let mult = 1;
-      if (prefs.mobilityMode === "prefer_elevators" && isStairs)   mult = 100;
-      if (prefs.mobilityMode === "elevators_only"   && isStairs)   mult = 1e9;
-      if (prefs.mobilityMode === "prefer_stairs"    && isElevatorLike) mult = 100;
-      return mult === 1 ? edge : { ...edge, distanceMeters: edge.distanceMeters * mult };
+      if (prefs.mobilityMode === "prefer_elevators" && isStairs) mult = 100;
+      if (prefs.mobilityMode === "elevators_only" && isStairs) mult = 1e9;
+      if (prefs.mobilityMode === "prefer_stairs" && isElevatorLike) mult = 100;
+      return mult === 1
+        ? edge
+        : { ...edge, distanceMeters: edge.distanceMeters * mult };
     });
 
     setComputedRoute(
@@ -572,8 +757,7 @@ export default function HomeScreen() {
   // While floors are still loading in the background, a cross-floor route may not
   // be computable yet — hold off on "no route" until the load has settled (every
   // floor fetched, fell back to cache, or was given up).
-  const preparingRoutes =
-    !!start && !!place && !loadSettled && !computedRoute;
+  const preparingRoutes = !!start && !!place && !loadSettled && !computedRoute;
   const noRouteFound =
     !!start && !!place && loadSettled && !isRouting && !computedRoute;
 
@@ -583,11 +767,16 @@ export default function HomeScreen() {
     if (!start || !floorMap || start.floorId !== floorMap.floorId) return null;
     if (start.kind === "room") {
       return floorMap.rooms.some((r) => r.id === start.id)
-        ? { id: start.id, kind: "room" as const }
+        ? { id: start.id, kind: "room" as const, name: start.name }
         : null;
     }
     return start.nodeId && floorMap.nodes.some((n) => n.id === start.nodeId)
-      ? { id: start.id, kind: "poi" as const, nodeId: start.nodeId }
+      ? {
+          id: start.id,
+          kind: "poi" as const,
+          nodeId: start.nodeId,
+          name: start.name,
+        }
       : null;
   }, [start, floorMap]);
 
@@ -605,7 +794,11 @@ export default function HomeScreen() {
     if (prevWasFloorTransition && prevStep) {
       // Just completed a floor transition — find the arrival portal on the new floor.
       nodeIndex = prevStep.nodeIndex + 1;
-      for (let i = prevStep.nodeIndex + 1; i < computedRoute.nodeIds.length; i++) {
+      for (
+        let i = prevStep.nodeIndex + 1;
+        i < computedRoute.nodeIds.length;
+        i++
+      ) {
         if (nodeFloorById.get(computedRoute.nodeIds[i]) === floorMap.floorId) {
           nodeIndex = i;
           break;
@@ -619,7 +812,8 @@ export default function HomeScreen() {
     if (!nodeId || nodeFloorById.get(nodeId) !== floorMap.floorId) {
       return { userLocationPoint: null, userDirectionAngle: 0 };
     }
-    const position = floorMap.nodes.find((n) => n.id === nodeId)?.position ?? null;
+    const position =
+      floorMap.nodes.find((n) => n.id === nodeId)?.position ?? null;
     if (!position) return { userLocationPoint: null, userDirectionAngle: 0 };
 
     let directionAngle = 0;
@@ -627,7 +821,10 @@ export default function HomeScreen() {
     if (nextNodeId && nodeFloorById.get(nextNodeId) === floorMap.floorId) {
       const nextPos = floorMap.nodes.find((n) => n.id === nextNodeId)?.position;
       if (nextPos) {
-        directionAngle = Math.atan2(nextPos.y - position.y, nextPos.x - position.x);
+        directionAngle = Math.atan2(
+          nextPos.y - position.y,
+          nextPos.x - position.x,
+        );
       }
     }
 
@@ -647,7 +844,11 @@ export default function HomeScreen() {
     if (prevWasFloorTransition && prevStep) {
       const targetFloorId = prevStep.toFloorId;
       nodeIndex = prevStep.nodeIndex + 1;
-      for (let i = prevStep.nodeIndex + 1; i < computedRoute.nodeIds.length; i++) {
+      for (
+        let i = prevStep.nodeIndex + 1;
+        i < computedRoute.nodeIds.length;
+        i++
+      ) {
         if (nodeFloorById.get(computedRoute.nodeIds[i]) === targetFloorId) {
           nodeIndex = i;
           break;
@@ -666,7 +867,9 @@ export default function HomeScreen() {
     return { floorId, position: node.position };
   }, [computedRoute, navSteps, stepIndex, nodeFloorById, graph.nodes]);
 
-  const centerOnUserLocation = () => {
+  const shouldCenterOnNextRender = useRef(false);
+
+  const centerOnUserLocation = useCallback(() => {
     if (!userTrueLocation) return;
     const { floorId, position } = userTrueLocation;
     if (floorId !== floor?.id) {
@@ -678,7 +881,14 @@ export default function HomeScreen() {
     } else {
       centerOn(position);
     }
-  };
+  }, [userTrueLocation, floor?.id, floors, selectFloor, centerOn]);
+
+  useEffect(() => {
+    if (shouldCenterOnNextRender.current && userTrueLocation) {
+      shouldCenterOnNextRender.current = false;
+      centerOnUserLocation();
+    }
+  }, [userTrueLocation, centerOnUserLocation]);
 
   const clearNavigation = () => {
     setStart(null);
@@ -687,6 +897,7 @@ export default function HomeScreen() {
     setNavSteps([]);
     setStepIndex(0);
     setNavPanelOpen(false);
+    setIsSelectingStart(false);
     resetView();
   };
 
@@ -694,7 +905,11 @@ export default function HomeScreen() {
 
   const closeFloorPicker = () => {
     setFloorPickerExpanded(false);
-    Animated.timing(floorListAnim, { toValue: 0, duration: 160, useNativeDriver: false }).start();
+    Animated.timing(floorListAnim, {
+      toValue: 0,
+      duration: 160,
+      useNativeDriver: false,
+    }).start();
     if (floorAutoCloseTimer.current) {
       clearTimeout(floorAutoCloseTimer.current);
       floorAutoCloseTimer.current = null;
@@ -704,46 +919,26 @@ export default function HomeScreen() {
   const toggleFloorPicker = () => {
     if (!floorPickerExpanded) {
       setFloorPickerExpanded(true);
-      Animated.spring(floorListAnim, { toValue: 1, useNativeDriver: false, tension: 300, friction: 22 }).start();
+      Animated.spring(floorListAnim, {
+        toValue: 1,
+        useNativeDriver: false,
+        tension: 300,
+        friction: 22,
+      }).start();
     } else {
       closeFloorPicker();
     }
   };
 
   const handleNextStep = () => {
-    const completed = navSteps[stepIndex];
     setStepIndex((i) => i + 1);
-    if (
-      completed &&
-      (completed.action === "take-stairs" ||
-        completed.action === "take-elevator" ||
-        completed.action === "take-escalator") &&
-      completed.toFloorId
-    ) {
-      const targetFloor = floors.find((f) => f.id === completed.toFloorId);
-      if (targetFloor) selectFloor(targetFloor);
-    }
+    shouldCenterOnNextRender.current = true;
   };
 
   const handlePrevStep = () => {
     const prevIndex = stepIndex - 1;
     setStepIndex(prevIndex);
-    const prevStep = navSteps[prevIndex];
-    if (
-      prevStep &&
-      (prevStep.action === "take-stairs" ||
-        prevStep.action === "take-elevator" ||
-        prevStep.action === "take-escalator") &&
-      prevStep.toFloorId
-    ) {
-      // Returning to the floor before the transition: find the floor we came from
-      const originFloorId = navSteps[prevIndex - 1]
-        ? undefined
-        : prevStep.toFloorId;
-      const targetId = originFloorId ?? floors.find((f) => f.id !== prevStep.toFloorId)?.id;
-      const targetFloor = floors.find((f) => f.id === targetId);
-      if (targetFloor) selectFloor(targetFloor);
-    }
+    shouldCenterOnNextRender.current = true;
   };
 
   // Wait for building:last to hydrate before deciding — otherwise a deep-link/
@@ -785,8 +980,13 @@ export default function HomeScreen() {
               </Text>
             </Pressable>
 
-            <Pressable style={styles.floorIndicator} onPress={toggleFloorPicker}>
-              <Text style={styles.floorIndicatorText}>{floor?.name ?? "—"}</Text>
+            <Pressable
+              style={styles.floorIndicator}
+              onPress={toggleFloorPicker}
+            >
+              <Text style={styles.floorIndicatorText}>
+                {floor?.name ?? "—"}
+              </Text>
               <IconSymbol
                 name={floorPickerExpanded ? "chevron.up" : "chevron.down"}
                 size={16}
@@ -813,7 +1013,10 @@ export default function HomeScreen() {
             >
               <Image
                 source={require("../../assets/images/navigate-icon.png")}
-                style={[styles.navigateIcon, navPanelOpen && styles.navigateIconActive]}
+                style={[
+                  styles.navigateIcon,
+                  navPanelOpen && styles.navigateIconActive,
+                ]}
               />
             </Pressable>
             <HamburgerMenu />
@@ -825,7 +1028,10 @@ export default function HomeScreen() {
             style={[
               styles.floorDropdown,
               {
-                maxHeight: floorListAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 80] }),
+                maxHeight: floorListAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, 80],
+                }),
                 opacity: floorListAnim,
               },
             ]}
@@ -836,21 +1042,36 @@ export default function HomeScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.floorDropdownContent}
             >
-              {[...floors].sort((a, b) => a.level - b.level).map((f) => (
-                <Pressable
-                  key={f.id}
-                  style={[styles.floorDropdownPill, f.id === floor?.id && styles.floorDropdownPillActive]}
-                  onPress={() => {
-                    selectFloor(f);
-                    if (floorAutoCloseTimer.current) clearTimeout(floorAutoCloseTimer.current);
-                    floorAutoCloseTimer.current = setTimeout(closeFloorPicker, 10_000);
-                  }}
-                >
-                  <Text style={[styles.floorDropdownPillText, f.id === floor?.id && styles.floorDropdownPillTextActive]}>
-                    {String(f.level)}
-                  </Text>
-                </Pressable>
-              ))}
+              {[...floors]
+                .sort((a, b) => a.level - b.level)
+                .map((f) => (
+                  <Pressable
+                    key={f.id}
+                    style={[
+                      styles.floorDropdownPill,
+                      f.id === floor?.id && styles.floorDropdownPillActive,
+                    ]}
+                    onPress={() => {
+                      selectFloor(f);
+                      if (floorAutoCloseTimer.current)
+                        clearTimeout(floorAutoCloseTimer.current);
+                      floorAutoCloseTimer.current = setTimeout(
+                        closeFloorPicker,
+                        10_000,
+                      );
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.floorDropdownPillText,
+                        f.id === floor?.id &&
+                          styles.floorDropdownPillTextActive,
+                      ]}
+                    >
+                      {String(f.level)}
+                    </Text>
+                  </Pressable>
+                ))}
             </ScrollView>
           </Animated.View>
         ) : null}
@@ -860,20 +1081,52 @@ export default function HomeScreen() {
             <View style={styles.navRows}>
               <Pressable
                 style={styles.navRow}
-                onPress={() =>
-                  router.push({ pathname: "/search", params: { mode: "start" } })
-                }
+                onPress={() => {
+                  if (isSelectingStart) {
+                    setIsSelectingStart(false);
+                  } else {
+                    router.push({
+                      pathname: "/search",
+                      params: { mode: "start" },
+                    });
+                  }
+                }}
               >
                 <Text style={styles.navLabel}>From</Text>
                 <Text
-                  style={[styles.navValue, !start && styles.navValuePlaceholder]}
+                  style={[
+                    styles.navValue,
+                    !start && !isSelectingStart && styles.navValuePlaceholder,
+                    isSelectingStart && {
+                      color: "#F57C00",
+                      fontStyle: "italic",
+                    },
+                  ]}
                   numberOfLines={1}
                 >
-                  {start?.name ?? "Choose starting point"}
+                  {isSelectingStart
+                    ? "Tap a location to set starting point"
+                    : (start?.name ?? "Choose starting point")}
                 </Text>
-                <Pressable hitSlop={8} onPress={() => router.push("/scan")}>
-                  <IconSymbol name="qrcode.viewfinder" size={19} color="#74b5a5" />
-                </Pressable>
+                {isSelectingStart ? (
+                  <Pressable
+                    hitSlop={8}
+                    onPress={(e) => {
+                      if (e && e.stopPropagation) e.stopPropagation();
+                      setIsSelectingStart(false);
+                    }}
+                  >
+                    <IconSymbol name="xmark" size={19} color="#F57C00" />
+                  </Pressable>
+                ) : (
+                  <Pressable hitSlop={8} onPress={() => router.push("/scan")}>
+                    <IconSymbol
+                      name="qrcode.viewfinder"
+                      size={19}
+                      color="#74b5a5"
+                    />
+                  </Pressable>
+                )}
               </Pressable>
               <View style={styles.navDivider} />
               <Pressable
@@ -882,14 +1135,17 @@ export default function HomeScreen() {
               >
                 <Text style={styles.navLabel}>To</Text>
                 <Text
-                  style={[styles.navValue, !place && styles.navValuePlaceholder]}
+                  style={[
+                    styles.navValue,
+                    !place && styles.navValuePlaceholder,
+                  ]}
                   numberOfLines={1}
                 >
                   {place?.name ?? "Choose destination"}
                 </Text>
               </Pressable>
             </View>
-            {(start || place) && (
+            {(start || place) && !isSelectingStart && (
               <Pressable
                 style={styles.navClearButton}
                 hitSlop={8}
@@ -957,15 +1213,67 @@ export default function HomeScreen() {
             </Pressable>
           </View>
         ) : null}
+
+        {mapNotFound && !dismissedNotFound ? (
+          <View style={styles.errorBadge}>
+            <Text style={styles.errorTitle}>Map no longer exists</Text>
+            <Text style={styles.errorMessage}>
+              {usingCachedData
+                ? "This map has been deleted from the server. You can continue using your saved offline version, but if you load a different map, this one will be deleted forever due to offline optimizations."
+                : "This map has been deleted from the server and you have no offline version saved."}
+            </Text>
+            <View
+              style={{
+                flexDirection: "row",
+                gap: 10,
+                marginTop: 10,
+                justifyContent: "center",
+              }}
+            >
+              {usingCachedData && (
+                <Pressable
+                  style={[
+                    styles.reloadButton,
+                    { flex: 1, alignItems: "center" },
+                  ]}
+                  onPress={() => setDismissedNotFound(true)}
+                >
+                  <Text style={styles.reloadButtonText}>Use Offline</Text>
+                </Pressable>
+              )}
+              <Pressable
+                style={[
+                  styles.reloadButton,
+                  { backgroundColor: "#ef4444", flex: 1, alignItems: "center" },
+                ]}
+                onPress={() => {
+                  if (selectedBuildingId) {
+                    void removeRecentBuilding(selectedBuildingId);
+                    void deleteCachedBuilding(selectedBuildingId);
+                  }
+                  setSelectedBuildingId(null);
+                }}
+              >
+                <Text style={styles.reloadButtonText}>Delete Map</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.mapContainer}>
         <View style={styles.compassOverlay}>
-          <Pressable hitSlop={8} onPress={() => zoomByButton(ZOOM_BUTTON_FACTOR)}>
+          <Pressable
+            hitSlop={8}
+            onPress={() => zoomByButton(ZOOM_BUTTON_FACTOR)}
+          >
             <Text style={styles.overlayZoomText}>+</Text>
           </Pressable>
 
-          <Pressable hitSlop={8} onPress={() => zoomByButton(1 / ZOOM_BUTTON_FACTOR)}>
+          <Pressable
+            hitSlop={8}
+            onPress={() => zoomByButton(1 / ZOOM_BUTTON_FACTOR)}
+          >
             <Text style={styles.overlayZoomText}>−</Text>
           </Pressable>
 
@@ -1005,12 +1313,7 @@ export default function HomeScreen() {
       </View>
 
       {currentInstruction !== null && start && place ? (
-        <View
-          style={[
-            styles.navigationCardWrapper,
-            { bottom: insets.bottom },
-          ]}
-        >
+        <View style={[styles.navigationCardWrapper, { bottom: insets.bottom }]}>
           <InstructionBanner
             instruction={currentInstruction}
             allSteps={navSteps}
@@ -1029,7 +1332,6 @@ export default function HomeScreen() {
           />
         </View>
       ) : null}
-
     </View>
   );
 }
@@ -1151,7 +1453,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   errorBadge: {
-    maxWidth: 260,
+    width: "100%",
     borderWidth: 1,
     borderColor: "#d88b8b",
     backgroundColor: "rgba(255, 233, 233, 0.96)",
@@ -1280,6 +1582,28 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 4,
     elevation: 2,
+  },
+  selectingBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#ffffff",
+    borderColor: "#F57C00",
+    borderWidth: 1.5,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    alignSelf: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  selectingBannerText: {
+    color: "#F57C00",
+    fontWeight: "600",
+    fontSize: 13,
   },
   floorDropdownPillActive: {
     backgroundColor: "#1cb89a",

@@ -51,7 +51,9 @@ function DirectionIcon({ instruction, size = 30 }: { instruction: RouteInstructi
           source={
             instruction.action === "take-elevator"
               ? require("@/assets/images/elevator-icon.png")
-              : require("@/assets/images/stairs-icon.png")
+              : instruction.action === "take-escalator"
+                ? require("@/assets/images/escalator-icon.png")
+                : require("@/assets/images/stairs-icon.png")
           }
           style={styles.dirFloorImage}
         />
@@ -252,13 +254,24 @@ export default function InstructionBanner({
 
         {/* Primary buttons */}
         {isArrived ? (
-          <Pressable
-            style={[styles.primaryBtn, { backgroundColor: "#16a34a" }]}
-            onPress={onCancel}
-          >
-            <IconSymbol name="checkmark.circle.fill" size={19} color="#ffffff" />
-            <Text style={styles.primaryBtnText}>Done</Text>
-          </Pressable>
+          <View style={styles.navBtnRow}>
+            {hasPrevStep ? (
+              <Pressable
+                style={[styles.prevBtn, { borderColor: "#16a34a" }]}
+                onPress={onPrevStep}
+              >
+                <IconSymbol name="chevron.left.forwardslash.chevron.right" size={15} color="#16a34a" />
+                <Text style={[styles.prevBtnText, { color: "#16a34a" }]}>Previous</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              style={[styles.primaryBtn, { backgroundColor: "#16a34a", flex: 1 }]}
+              onPress={onCancel}
+            >
+              <IconSymbol name="checkmark.circle.fill" size={19} color="#ffffff" />
+              <Text style={styles.primaryBtnText}>Done</Text>
+            </Pressable>
+          </View>
         ) : (
           <View style={styles.navBtnRow}>
             {hasPrevStep ? (

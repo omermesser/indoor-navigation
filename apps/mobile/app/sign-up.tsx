@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/auth/auth-context";
+import { Logo } from "@/src/components/Logo";
 
 function validateEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -176,11 +177,7 @@ export default function SignUpScreen() {
       >
         {/* Brand */}
         <View style={styles.brand}>
-          <Image
-            source={require("@/assets/images/icon.png")}
-            style={styles.logoImage}
-          />
-          <Text style={styles.appTagline}>Start navigating indoors in a click.</Text>
+          <Logo size={56} />
         </View>
 
         {/* Full Name */}

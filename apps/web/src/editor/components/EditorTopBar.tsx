@@ -175,11 +175,15 @@ export const EditorTopBar = () => {
 
         <div className="h-5 w-px bg-slate-200" />
 
-        <div
-          className="max-w-44 truncate text-base font-bold tracking-tight text-slate-800"
-          title={building.name}
-        >
-          {building.name}
+        <div className="flex items-center gap-2 max-w-64" title={building.name}>
+          <span className="truncate text-base font-bold tracking-tight text-slate-800">
+            {building.name}
+          </span>
+          {building.code && (
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-mono font-medium text-slate-500 border border-slate-200 uppercase whitespace-nowrap">
+              {building.code}
+            </span>
+          )}
         </div>
 
         {/* Floor switcher + panel */}
@@ -262,7 +266,9 @@ export const EditorTopBar = () => {
                             >
                               check
                             </span>
-                            <span className="flex-1 truncate">{floor.name}</span>
+                            <span className="flex-1 truncate">
+                              {floor.name}
+                            </span>
                             <span className="text-xs font-medium text-slate-400">
                               L{floor.level}
                             </span>
@@ -345,7 +351,9 @@ export const EditorTopBar = () => {
                       </span>
                     </button>
                     <p className="text-sm font-semibold text-slate-900">
-                      {panelMode === "add" ? "New floor" : `Edit "${editFloor?.name}"`}
+                      {panelMode === "add"
+                        ? "New floor"
+                        : `Edit "${editFloor?.name}"`}
                     </p>
                   </div>
 
@@ -379,7 +387,8 @@ export const EditorTopBar = () => {
                         <input
                           className={cn(
                             fieldClassName,
-                            levelConflict && "border-red-400 focus:border-red-500 focus:ring-red-500/15",
+                            levelConflict &&
+                              "border-red-400 focus:border-red-500 focus:ring-red-500/15",
                           )}
                           type="number"
                           step="1"

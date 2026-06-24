@@ -26,7 +26,7 @@ export default function QrDeepLinkScreen() {
     floorId: string;
     nodeId: string;
   }>();
-  const { setStart } = useSelectedPlace();
+  const { place, setPlace, setStart } = useSelectedPlace();
   const { setSelectedBuildingId } = useSelectedBuilding();
   const [error, setError] = useState<string | null>(null);
 

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useState, useEffect } from "react";
 import type { ReactNode } from "react";
 
 export interface SelectedPlace {
@@ -18,6 +18,8 @@ interface SelectedPlaceContextValue {
   /** Navigation origin ("From"). Set by manual search or by scanning a QR code. */
   start: SelectedPlace | null;
   setStart: (start: SelectedPlace | null) => void;
+  isSelectingStart: boolean;
+  setIsSelectingStart: (v: boolean) => void;
 }
 
 const SelectedPlaceContext = createContext<SelectedPlaceContextValue>({
@@ -25,13 +27,25 @@ const SelectedPlaceContext = createContext<SelectedPlaceContextValue>({
   setPlace: () => {},
   start: null,
   setStart: () => {},
+  isSelectingStart: false,
+  setIsSelectingStart: () => {},
 });
+
+import { useSelectedBuilding } from "./selected-building-context";
 
 export function SelectedPlaceProvider({ children }: { children: ReactNode }) {
   const [place, setPlace] = useState<SelectedPlace | null>(null);
   const [start, setStart] = useState<SelectedPlace | null>(null);
+  const [isSelectingStart, setIsSelectingStart] = useState<boolean>(false);
+  const { selectedBuildingId } = useSelectedBuilding();
+
+  useEffect(() => {
+    if (place && place.buildingId !== selectedBuildingId) setPlace(null);
+    if (start && start.buildingId !== selectedBuildingId) setStart(null);
+  }, [selectedBuildingId, place, start]);
+
   return (
-    <SelectedPlaceContext.Provider value={{ place, setPlace, start, setStart }}>
+    <SelectedPlaceContext.Provider value={{ place, setPlace, start, setStart, isSelectingStart, setIsSelectingStart }}>
       {children}
     </SelectedPlaceContext.Provider>
   );

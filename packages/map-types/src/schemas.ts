@@ -17,13 +17,7 @@ export const MapEdgeGeometrySchema = z.object({
 });
 export type MapEdgeGeometry = z.infer<typeof MapEdgeGeometrySchema>;
 
-export const PortalKindSchema = z.enum([
-  "entrance",
-  "exit",
-  "stairs",
-  "elevator",
-  "escalator",
-]);
+export const PortalKindSchema = z.enum(["stairs", "elevator", "escalator"]);
 export type PortalKind = z.infer<typeof PortalKindSchema>;
 
 export const NodeBaseSchema = z.object({
@@ -50,6 +44,7 @@ export const PortalNodeDataSchema = z.object({
   id: z.string(),
   nodeId: z.string(),
   portalKind: PortalKindSchema,
+  label: z.string().optional(),
 });
 export type PortalNodeData = z.infer<typeof PortalNodeDataSchema>;
 
@@ -148,7 +143,7 @@ export type FloorMap = z.infer<typeof FloorMapSchema>;
 export const BuildingSchema = z.object({
   id: z.string(),
   name: z.string(),
-  code: z.string().optional(),
+  code: z.string().min(3).optional(),
   address: z.string().optional(),
   // The user who created and owns this map. Required: every building has an
   // owner, and only the owner may edit it (its floors and all map entities).

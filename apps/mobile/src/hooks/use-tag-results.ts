@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SearchResult } from "@indoor/map-types";
-import { fetchByTag } from "@/src/api/maps-client";
+import { getLocalSearchIndex } from "./use-search";
 
 type Status = "idle" | "loading" | "success" | "error";
 
@@ -15,7 +15,7 @@ export function useTagResults(
   const [tagStatus, setTagStatus] = useState<Status>("idle");
 
   useEffect(() => {
-    if (!tag) {
+    if (!tag || !buildingId) {
       setTagResults([]);
       setTagStatus("idle");
       return;
@@ -24,17 +24,15 @@ export function useTagResults(
     setTagStatus("loading");
     let isActive = true;
 
-    void fetchByTag(tag, buildingId)
-      .then((response) => {
-        if (!isActive) return;
-        setTagResults(response.results);
-        setTagStatus("success");
-      })
-      .catch(() => {
-        if (!isActive) return;
-        setTagResults([]);
-        setTagStatus("error");
-      });
+    getLocalSearchIndex(buildingId).then((index) => {
+      if (!isActive) return;
+      const matches = index.filter((item) => item.tags?.includes(tag));
+      
+      matches.sort((a, b) => a.name.localeCompare(b.name));
+      
+      setTagResults(matches);
+      setTagStatus("success");
+    });
 
     return () => {
       isActive = false;

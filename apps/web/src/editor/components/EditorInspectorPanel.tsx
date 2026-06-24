@@ -14,13 +14,7 @@ const inputClassName =
 const badgeClassName =
   "inline-flex items-center rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-brand-700";
 
-const portalKinds: PortalKind[] = [
-  "entrance",
-  "exit",
-  "stairs",
-  "elevator",
-  "escalator",
-];
+const portalKinds: PortalKind[] = ["stairs", "elevator", "escalator"];
 
 const toolLabels: Record<string, string> = {
   select: "Select",
@@ -36,7 +30,7 @@ const toolHelp: Record<string, string> = {
   select:
     "Inspect and edit existing entities. Click empty canvas to deselect. Pan with middle mouse, Shift+drag, or Space+drag.",
   point: "Place routing waypoints that shape paths through the floor plan.",
-  portal: "Add access nodes for entrances, exits, stairs, and elevators.",
+  portal: "Add access nodes for stairs, elevators, and escalators.",
   poi: "Create searchable destinations with labels and keywords.",
   edge: "Connect two nodes to define a walkable route.",
   wall: "Trace blocking geometry to keep movement realistic.",
@@ -281,32 +275,70 @@ export const EditorInspectorPanel = () => {
                   ) : null}
 
                   {editor.selectedNode.kind === "portal" ? (
-                    <Field label="Portal type">
-                      <select
-                        className={inputClassName}
-                        value={editor.selectedNode.data.portalKind}
-                        onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-                          editor.updateSelectedNode((node) =>
-                            node.kind === "portal"
-                              ? {
-                                  ...node,
-                                  data: {
-                                    ...node.data,
-                                    portalKind: event.target
-                                      .value as PortalKind,
-                                  },
-                                }
-                              : node,
-                          )
-                        }
-                      >
-                        {portalKinds.map((portalKind) => (
-                          <option key={portalKind} value={portalKind}>
-                            {portalKind}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
+                    <>
+                      <Field label="Portal type">
+                        <select
+                          className={inputClassName}
+                          value={editor.selectedNode.data.portalKind}
+                          onChange={(event: ChangeEvent<HTMLSelectElement>) =>
+                            editor.updateSelectedNode((node) =>
+                              node.kind === "portal"
+                                ? {
+                                    ...node,
+                                    data: {
+                                      ...node.data,
+                                      portalKind: event.target
+                                        .value as PortalKind,
+                                    },
+                                  }
+                                : node,
+                            )
+                          }
+                        >
+                          {portalKinds.map((portalKind) => (
+                            <option key={portalKind} value={portalKind}>
+                              {portalKind}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field label="Label (editor only)">
+                        <input
+                          className={inputClassName}
+                          value={editor.selectedNode.data.label ?? ""}
+                          placeholder="e.g. North Elevator"
+                          onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                            editor.updateSelectedNode((node) =>
+                              node.kind === "portal"
+                                ? {
+                                    ...node,
+                                    data: {
+                                      ...node.data,
+                                      // Keep the raw value while typing so spaces work.
+                                      label: event.target.value || undefined,
+                                    },
+                                  }
+                                : node,
+                            )
+                          }
+                          onBlur={(event) =>
+                            editor.updateSelectedNode((node) =>
+                              node.kind === "portal"
+                                ? {
+                                    ...node,
+                                    data: {
+                                      ...node.data,
+                                      // Trim on blur (when user leaves the field).
+                                      label:
+                                        event.target.value.trim() || undefined,
+                                    },
+                                  }
+                                : node,
+                            )
+                          }
+                        />
+                      </Field>
+                    </>
                   ) : null}
 
                   <label className="flex items-center justify-between gap-3">

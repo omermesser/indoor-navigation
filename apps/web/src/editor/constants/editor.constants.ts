@@ -11,7 +11,7 @@ export const NODE_TOOL_ORDER: Tool[] = [
   "wall",
 ];
 
-export const DEFAULT_PORTAL_KIND: PortalKind = "entrance";
+export const DEFAULT_PORTAL_KIND: PortalKind = "stairs";
 
 export const formatDistance = (meters: number): string =>
   `${meters.toFixed(1)}m`;

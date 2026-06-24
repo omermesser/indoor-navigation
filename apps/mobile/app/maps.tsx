@@ -82,7 +82,7 @@ export default function MapsHomeScreen() {
       onPress={() => openBuilding(b.id)}
     >
       <View style={styles.recentIcon}>
-        <Ionicons name="business-outline" size={20} color="#174c8f" />
+        <Ionicons name="business-outline" size={20} color="#1cb89a" />
       </View>
       <View style={styles.recentText}>
         <Text style={styles.recentName} numberOfLines={1}>
@@ -90,7 +90,7 @@ export default function MapsHomeScreen() {
         </Text>
         {b.code ? <Text style={styles.recentCode}>{b.code}</Text> : null}
       </View>
-      <Ionicons name="chevron-forward" size={18} color="#9aaec4" />
+      <Ionicons name="chevron-forward" size={18} color="#74b5a5" />
     </Pressable>
   );
 
@@ -138,7 +138,7 @@ export default function MapsHomeScreen() {
           }}
           hitSlop={8}
         >
-          <Ionicons name="log-out-outline" size={18} color="#174c8f" />
+          <Ionicons name="log-out-outline" size={18} color="#1cb89a" />
           <Text style={styles.logoutText}>Log out</Text>
         </Pressable>
       </View>
@@ -234,7 +234,7 @@ export default function MapsHomeScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#f7fafc",
+    backgroundColor: "#f2faf8",
     paddingHorizontal: 20,
   },
   header: {
@@ -249,12 +249,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 26,
     fontWeight: "800",
-    color: "#15273d",
+    color: "#0a3d30",
     letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 13,
-    color: "#9aaec4",
+    color: "#74b5a5",
     marginTop: 2,
   },
   logoutButton: {
@@ -264,10 +264,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: "#eef3f9",
+    backgroundColor: "#e0f7f2",
   },
   logoutText: {
-    color: "#174c8f",
+    color: "#1cb89a",
     fontWeight: "700",
     fontSize: 13,
   },
@@ -279,10 +279,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    backgroundColor: "#174c8f",
+    backgroundColor: "#1cb89a",
     paddingVertical: 16,
     borderRadius: 14,
-    shadowColor: "#174c8f",
+    shadowColor: "#1cb89a",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,
@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
   codeLabel: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#4a6080",
+    color: "#0a3d30",
   },
   codeRow: {
     flexDirection: "row",
@@ -316,17 +316,17 @@ const styles = StyleSheet.create({
   },
   codeInput: {
     flex: 1,
-    backgroundColor: "#f7fafc",
+    backgroundColor: "#f2faf8",
     borderWidth: 1.5,
-    borderColor: "#e8eef4",
+    borderColor: "#e0f7f2",
     borderRadius: 11,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
-    color: "#15273d",
+    color: "#0a3d30",
   },
   codeButton: {
-    backgroundColor: "#174c8f",
+    backgroundColor: "#1cb89a",
     paddingHorizontal: 20,
     paddingVertical: 13,
     borderRadius: 11,
@@ -349,14 +349,14 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#9aaec4",
+    color: "#74b5a5",
     textTransform: "uppercase",
     letterSpacing: 0.6,
     marginTop: 4,
   },
   sectionCaption: {
     fontSize: 12,
-    color: "#9aaec4",
+    color: "#74b5a5",
     marginTop: -2,
     marginBottom: 2,
   },
@@ -368,12 +368,12 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#6b7f96",
+    color: "#0a3d30",
     marginTop: 4,
   },
   emptyHint: {
     fontSize: 13,
-    color: "#9aaec4",
+    color: "#74b5a5",
     textAlign: "center",
   },
   recentRow: {
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 10,
-    backgroundColor: "#eef3f9",
+    backgroundColor: "#e0f7f2",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -404,11 +404,11 @@ const styles = StyleSheet.create({
   recentName: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#15273d",
+    color: "#0a3d30",
   },
   recentCode: {
     fontSize: 12,
-    color: "#9aaec4",
+    color: "#74b5a5",
     marginTop: 2,
   },
 });
