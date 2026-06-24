@@ -196,13 +196,11 @@ export default function HomeScreen() {
 
   useEffect(() => {
     setDismissedNotFound(false);
-    setPlace(null);
-    setStart(null);
     setIsSelectingStart(false);
     setNavigationStarted(false);
     setShowRoute(false);
     setNavPanelOpen(false);
-  }, [selectedBuildingId, setPlace, setStart, setIsSelectingStart]);
+  }, [selectedBuildingId, setIsSelectingStart]);
   const { prefs } = usePreferences();
   const { colors, scheme } = useTheme();
   const [prefsDropdownOpen, setPrefsDropdownOpen] = useState(false);
@@ -372,12 +370,12 @@ export default function HomeScreen() {
   // Rules: start just changed → focus start; place just changed without start → focus place;
   // place just changed with existing start → focus start; floor changed → focus start > place.
   useEffect(() => {
+    if (status !== "success" || !floorMap) return;
+
     const startChanged = start !== prevStartRef.current;
     const placeChanged = place !== prevPlaceRef.current;
     prevStartRef.current = start;
     prevPlaceRef.current = place;
-
-    if (status !== "success" || !floorMap) return;
 
     const placeHere =
       !!place &&
@@ -400,15 +398,20 @@ export default function HomeScreen() {
     if (ignoreNextCenter.current) {
       ignoreNextCenter.current = false;
       focus = null;
-    } else if (startChanged && start && start.floorId === floorMap.floorId) {
-      focus = start;
-    } else if (
-      placeChanged &&
-      !start &&
-      place &&
-      place.floorId === floorMap.floorId
-    ) {
-      focus = place;
+    } else if (startChanged && start) {
+      if (start.floorId === floorMap.floorId) {
+        focus = start;
+      } else {
+        const targetFloor = floors.find((f) => f.id === start.floorId);
+        if (targetFloor) selectFloor(targetFloor);
+      }
+    } else if (placeChanged && !start && place) {
+      if (place.floorId === floorMap.floorId) {
+        focus = place;
+      } else {
+        const targetFloor = floors.find((f) => f.id === place.floorId);
+        if (targetFloor) selectFloor(targetFloor);
+      }
     } else if (placeChanged && start && start.floorId === floorMap.floorId) {
       focus = start;
     } else if (!startChanged && !placeChanged) {
@@ -946,7 +949,7 @@ export default function HomeScreen() {
     resetView();
   };
 
-  const handleRelocateWithQr = () => router.push("/scan");
+  const handleRelocateWithQr = () => router.push("/scan?from=map");
 
   const closeFloorPicker = () => {
     setFloorPickerExpanded(false);
@@ -1089,10 +1092,28 @@ export default function HomeScreen() {
                 {place?.name ?? "Where to?"}
               </Text>
               {place ? (
-                <Pressable hitSlop={10} onPress={clearNavigation}>
-                  <IconSymbol name="xmark.circle.fill" size={17} color={colors.textMuted} />
+                <Pressable
+                  hitSlop={10}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    clearNavigation();
+                  }}
+                  accessibilityLabel="Clear destination"
+                >
+                  <IconSymbol name="xmark.circle.fill" size={20} color={colors.textMuted} />
                 </Pressable>
-              ) : null}
+              ) : (
+                <Pressable
+                  hitSlop={10}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    router.push("/scan?from=map");
+                  }}
+                  accessibilityLabel="Scan QR code for starting position"
+                >
+                  <IconSymbol name="qrcode.viewfinder" size={20} color={colors.textMuted} />
+                </Pressable>
+              )}
             </Pressable>
 
             {floors.length > 1 ? (
@@ -1246,38 +1267,50 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.mapContainer}>
-        <Pressable style={styles.compassButton} onPress={resetView} accessibilityLabel="Reset map orientation">
-          <Image
-            source={require("../../assets/images/cardinal-point.png")}
-            style={styles.compassIcon}
-          />
-        </Pressable>
+        {status === "idle" || status === "loading" ? (
+          <ActivityIndicator size="large" color={colors.primary} />
+        ) : status === "error" ? (
+          <Text style={{ textAlign: "center", padding: 20, color: colors.error }}>
+            {errorMessage || "Failed to load map."}
+          </Text>
+        ) : !floorMap ? (
+          <ActivityIndicator size="large" color={colors.primary} />
+        ) : (
+          <>
+            <Pressable style={styles.compassButton} onPress={resetView} accessibilityLabel="Reset map orientation">
+              <Image
+                source={require("../../assets/images/cardinal-point.png")}
+                style={styles.compassIcon}
+              />
+            </Pressable>
 
-        <GestureDetector gesture={mapGesture}>
-          <View
-            collapsable={false}
-            style={[
-              styles.mapViewport,
-              { width: canvasWidth, height: canvasHeight, backgroundColor: scheme === "dark" ? "#1a2420" : "#d8f0ea" },
-            ]}
-          >
-            <SkiaMapCanvas
-              width={canvasWidth}
-              height={canvasHeight}
-              floorMap={floorMap}
-              transform={{ scale, angle, tx, ty }}
-              baseScale={baseScale}
-              route={showRoute ? currentFloorRoute : null}
-              pinPlace={pinPlace}
-              startPin={startPin}
-              highlightPortalId={
-                showRoute ? (currentSegment?.portalNodeId ?? null) : null
-              }
-              userLocation={userLocationPoint}
-              userDirectionAngle={userDirectionAngle}
-            />
-          </View>
-        </GestureDetector>
+            <GestureDetector gesture={mapGesture}>
+              <View
+                collapsable={false}
+                style={[
+                  styles.mapViewport,
+                  { width: canvasWidth, height: canvasHeight, backgroundColor: scheme === "dark" ? "#1a2420" : "#d8f0ea" },
+                ]}
+              >
+                <SkiaMapCanvas
+                  width={canvasWidth}
+                  height={canvasHeight}
+                  floorMap={floorMap}
+                  transform={{ scale, angle, tx, ty }}
+                  baseScale={baseScale}
+                  route={showRoute ? currentFloorRoute : null}
+                  pinPlace={pinPlace}
+                  startPin={startPin}
+                  highlightPortalId={
+                    showRoute ? (currentSegment?.portalNodeId ?? null) : null
+                  }
+                  userLocation={userLocationPoint}
+                  userDirectionAngle={userDirectionAngle}
+                />
+              </View>
+            </GestureDetector>
+          </>
+        )}
       </View>
 
       {navigationStarted && currentInstruction !== null && start && place ? (
@@ -1366,7 +1399,7 @@ export default function HomeScreen() {
                       <IconSymbol name="xmark" size={19} color={colors.textMuted} />
                     </Pressable>
                   ) : (
-                    <Pressable hitSlop={10} onPress={() => router.push("/scan")}>
+                    <Pressable hitSlop={10} onPress={() => router.push("/scan?from=map")}>
                       <IconSymbol name="qrcode.viewfinder" size={19} color={colors.textMuted} />
                     </Pressable>
                   )}
@@ -1735,16 +1768,19 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     gap: 8,
+    alignItems: "center",
   },
   errorTitle: {
     color: "#6f1f1f",
     fontWeight: "700",
+    textAlign: "center",
   },
   errorMessage: {
     color: "#792f2f",
+    textAlign: "center",
   },
   reloadButton: {
-    alignSelf: "flex-start",
+    alignSelf: "center",
     backgroundColor: "#1cb89a",
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -1770,6 +1806,12 @@ const styles = StyleSheet.create({
     gap: 8,
     flex: 1,
     marginRight: 8,
+  },
+  centeredMessage: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
   },
   mapsButton: {
     paddingHorizontal: 10,

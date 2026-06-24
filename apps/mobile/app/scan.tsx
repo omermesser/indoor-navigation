@@ -6,7 +6,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -16,6 +16,7 @@ import { resolveScannedValue } from "@/src/qr/resolve-qr";
 
 export default function ScanScreen() {
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const insets = useSafeAreaInsets();
   const { place, setPlace, setStart } = useSelectedPlace();
   const { setSelectedBuildingId } = useSelectedBuilding();
@@ -45,7 +46,11 @@ export default function ScanScreen() {
       // scanned node as the start, and land on the map.
       setSelectedBuildingId(result.place.buildingId);
       setStart(result.place);
-      router.replace("/(tabs)");
+      if (from === "map" && router.canGoBack()) {
+        router.back();
+      } else {
+        router.navigate("/(tabs)");
+      }
       return;
     }
 
