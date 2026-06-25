@@ -10,7 +10,7 @@ const extractNodeText = (node: MapNode): string | undefined => {
 
   switch (node.kind) {
     case "portal":
-      value = node.data.portalKind;
+      value = node.data.label || node.data.portalKind;
       break;
     case "poi":
       value = node.data.label;
@@ -77,28 +77,34 @@ export const NodeItem = ({
           listening={false}
         />
       ) : null}
-      {isDisconnectedPortal ? (
-        <Text
-          x={radius - 2}
-          y={-radius - 16}
-          text="⚠"
-          fill="#d97706"
-          fontSize={15}
-          fontStyle="bold"
-          listening={false}
-        />
-      ) : null}
       {node.hasQr ? (
         <Rect
-          x={radius - 1}
-          y={-radius - 9}
-          width={8}
-          height={8}
-          cornerRadius={1.5}
+          x={radius - 6}
+          y={-radius - 4}
+          width={10}
+          height={10}
+          cornerRadius={2}
           fill="#2563eb"
           stroke="#ffffff"
-          strokeWidth={1}
+          strokeWidth={1.5}
           listening={false}
+          shadowColor="rgba(0,0,0,0.2)"
+          shadowBlur={2}
+          shadowOffset={{ x: 0, y: 1 }}
+        />
+      ) : null}
+      {isDisconnectedPortal ? (
+        <Text
+          x={node.hasQr ? radius + 6 : radius - 4}
+          y={-radius - 10}
+          text="⚠"
+          fill="#ea580c"
+          fontSize={16}
+          fontStyle="bold"
+          listening={false}
+          stroke="#ffffff"
+          strokeWidth={2.5}
+          fillAfterStrokeEnabled
         />
       ) : null}
     </Group>

@@ -18,6 +18,7 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/auth/auth-context";
 import { useTheme } from "@/src/hooks/use-theme";
+import { Logo } from "@/src/components/Logo";
 
 function validateEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -155,7 +156,9 @@ export default function SignUpScreen() {
       >
         {/* Brand */}
         <View style={styles.brand}>
-          <Image source={require("@/assets/images/official-icon.png")} style={styles.logoImage} />
+          <View style={{ marginBottom: 16 }}>
+            <Logo size={48} showWordmark={true} />
+          </View>
           <Text style={[styles.appTagline, { color: colors.textMuted }]}>Start navigating indoors in a click.</Text>
         </View>
 

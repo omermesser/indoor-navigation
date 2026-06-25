@@ -51,7 +51,9 @@ function DirectionIcon({ instruction, size = 30 }: { instruction: RouteInstructi
           source={
             instruction.action === "take-elevator"
               ? require("@/assets/images/elevator-icon.png")
-              : require("@/assets/images/stairs-icon.png")
+              : instruction.action === "take-escalator"
+                ? require("@/assets/images/escalator-icon.png")
+                : require("@/assets/images/stairs-icon.png")
           }
           style={styles.dirFloorImage}
         />
@@ -81,7 +83,7 @@ function stepLabel(step: RouteInstruction): string {
   return ACTION_LABEL[step.action];
 }
 
-interface Props {
+export interface InstructionBannerProps {
   instruction: RouteInstruction;
   allSteps: RouteInstruction[];
   currentStepIndex: number;
@@ -95,8 +97,9 @@ interface Props {
   onPrevStep: () => void;
   onQrScan: () => void;
   onCancel: () => void;
-  onCenterLocation: () => void;
+  onDone: () => void;
   keepCentered: boolean;
+  onCenterLocation: () => void;
 }
 
 export default function InstructionBanner({
@@ -113,9 +116,10 @@ export default function InstructionBanner({
   onPrevStep,
   onQrScan,
   onCancel,
-  onCenterLocation,
+  onDone,
   keepCentered,
-}: Props) {
+  onCenterLocation,
+}: InstructionBannerProps) {
   const [expanded, setExpanded] = useState(false);
 
   const accentColor = ACTION_COLOR[instruction.action];
@@ -258,13 +262,23 @@ export default function InstructionBanner({
 
         {/* Primary buttons */}
         {isArrived ? (
-          <Pressable
-            style={[styles.primaryBtn, { backgroundColor: "#16a34a" }]}
-            onPress={onCancel}
-          >
-            <IconSymbol name="checkmark.circle.fill" size={19} color="#ffffff" />
-            <Text style={styles.primaryBtnText}>Done</Text>
-          </Pressable>
+          <View style={styles.navBtnRow}>
+            {hasPrevStep ? (
+              <Pressable
+                style={[styles.prevBtn, { borderColor: "#16a34a" }]}
+                onPress={onPrevStep}
+              >
+                <Text style={[styles.prevBtnText, { color: "#16a34a" }]}>Previous</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              style={[styles.primaryBtn, { backgroundColor: "#16a34a", flex: 1 }]}
+              onPress={onDone}
+            >
+              <IconSymbol name="checkmark.circle.fill" size={19} color="#ffffff" />
+              <Text style={styles.primaryBtnText}>Done</Text>
+            </Pressable>
+          </View>
         ) : (
           <View style={styles.navBtnRow}>
             {hasPrevStep ? (

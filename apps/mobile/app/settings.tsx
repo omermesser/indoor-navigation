@@ -96,6 +96,26 @@ export default function SettingsScreen() {
         ))}
       </SectionCard>
 
+      {/* Search */}
+      <SectionCard title="Search" colors={colors}>
+        <Text style={[styles.sectionDesc, { color: colors.textMuted }]}>Recent searches visibility</Text>
+        {(
+          [
+            { value: false, label: "Current building only", desc: "Only show recents from the active map" },
+            { value: true,  label: "All buildings",         desc: "Show recents from all buildings" },
+          ] as { value: boolean; label: string; desc: string }[]
+        ).map((opt) => (
+          <RadioRow
+            key={String(opt.value)}
+            label={opt.label}
+            desc={opt.desc}
+            selected={prefs.showOtherBuildingRecents === opt.value}
+            onPress={() => update({ showOtherBuildingRecents: opt.value })}
+            colors={colors}
+          />
+        ))}
+      </SectionCard>
+
       {/* Logout */}
       <Pressable
         style={({ pressed }) => [

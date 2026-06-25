@@ -71,7 +71,7 @@ export function HamburgerMenu() {
           >
             <View style={styles.logoSection}>
               <Image
-                source={require("@/assets/images/official-icon.png")}
+                source={require("@/assets/images/icon.png")}
                 style={styles.logoImage}
               />
             </View>

@@ -20,6 +20,7 @@ const BuildingSchema = new mongoose.Schema(
       type: String,
       uppercase: true,
       trim: true,
+      minlength: 3,
       index: { unique: true, sparse: true },
     },
     address: String,

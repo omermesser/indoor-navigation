@@ -33,6 +33,18 @@ export async function recordRecentBuilding(building: Building): Promise<void> {
   }
 }
 
+export async function removeRecentBuilding(buildingId: string): Promise<void> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const prev: RecentBuilding[] = JSON.parse(raw);
+    const next = prev.filter((b) => b.id !== buildingId);
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Best-effort.
+  }
+}
+
 export function useRecentBuildings(): {
   recents: RecentBuilding[];
   /** False until the first AsyncStorage read completes (for a loading state). */

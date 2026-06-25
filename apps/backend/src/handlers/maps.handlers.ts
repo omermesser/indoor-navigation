@@ -8,6 +8,8 @@ import {
   BuildingSchema,
   type Building,
   type BuildingsResponse,
+  type BuildingPreview,
+  type BuildingPreviewsResponse,
   type FloorsResponse,
   type FloorMap,
   type Floor,
@@ -160,123 +162,7 @@ export const getFloorMap = async (
   res.json(await buildFloorMap(floor!));
 };
 
-export const searchPlaces = async (
-  req: Request<{}, {}, {}, { q?: string; tag?: string; buildingId?: string }>,
-  res: Response<SearchResponse>,
-) => {
-  const q = ((req.query as { q?: string }).q ?? "").trim();
-  const tag = ((req.query as { tag?: string }).tag ?? "").trim();
-  const buildingId = ((req.query as { buildingId?: string }).buildingId ?? "").trim();
 
-  if (!q && !tag) {
-    res.json({ results: [] });
-    return;
-  }
-
-  // Optional building scope: restrict matches to that building's floors. Mobile
-  // passes this so search only covers the map the user has open.
-  let floorScope: Set<string> | null = null;
-  if (buildingId) {
-    const scopeFloors = await FloorModel.find({ buildingId }, { _id: 1 });
-    floorScope = new Set(scopeFloors.map((f) => f._id.toString()));
-    if (floorScope.size === 0) {
-      res.json({ results: [] });
-      return;
-    }
-  }
-
-  const substringRegex = q ? new RegExp(escapeRegex(q), "i") : null;
-
-  const roomFilter = q ? { name: substringRegex } : { tags: tag };
-
-  const poiMatchStage = q
-    ? { $or: [{ label: substringRegex }, { keywords: substringRegex }] }
-    : { tags: tag };
-
-  const [allRooms, allPois] = await Promise.all([
-    RoomModel.find(roomFilter),
-    PoiModel.aggregate<{ id: string; label: string; floorId: string; nodeIdStr?: string; tags?: string[] }>([
-      { $match: poiMatchStage },
-      {
-        $lookup: {
-          from: "nodes",
-          localField: "nodeId",
-          foreignField: "_id",
-          as: "node",
-        },
-      },
-      {
-        $addFields: {
-          id: { $toString: "$_id" },
-          floorId: { $arrayElemAt: ["$node.floorId", 0] },
-          nodeIdStr: { $toString: "$nodeId" },
-        },
-      },
-      { $project: { _id: 0, node: 0, nodeId: 0, __v: 0 } },
-    ]),
-  ]);
-
-  const matchingRooms = floorScope
-    ? allRooms.filter((r) => floorScope!.has(r.floorId))
-    : allRooms;
-  const matchingPois = floorScope
-    ? allPois.filter((p) => p.floorId && floorScope!.has(p.floorId))
-    : allPois;
-
-  const allFloorIds = [
-    ...matchingRooms.map((r) => r.floorId),
-    ...matchingPois.map((p) => p.floorId).filter(Boolean),
-  ];
-  const uniqueFloorIds = [...new Set(allFloorIds)];
-
-  if (uniqueFloorIds.length === 0) {
-    res.json({ results: [] });
-    return;
-  }
-
-  const validFloorIds = uniqueFloorIds.filter((id) =>
-    /^[a-f\d]{24}$/i.test(id),
-  );
-  if (validFloorIds.length === 0) {
-    res.json({ results: [] });
-    return;
-  }
-
-  const floors = await FloorModel.find({ _id: { $in: validFloorIds } });
-  const floorById = new Map(floors.map((f) => [f.id, f]));
-
-  const uniqueBuildingIds = [...new Set(floors.map((f) => f.buildingId))];
-  const buildings = await BuildingModel.find({ _id: { $in: uniqueBuildingIds } });
-  const buildingById = new Map(buildings.map((b) => [b.id, b]));
-
-  const seen = new Set<string>();
-  const results: SearchResult[] = [];
-
-  for (const room of matchingRooms) {
-    const floor = floorById.get(room.floorId);
-    if (!floor) continue;
-    const building = buildingById.get(floor.buildingId);
-    if (!building) continue;
-    const dedupKey = `${room.name.toLowerCase()}:${room.floorId}`;
-    if (seen.has(dedupKey)) continue;
-    seen.add(dedupKey);
-    results.push({ id: room.id, kind: "room", name: room.name, buildingName: building.name, floorName: floor.name, floorId: room.floorId, tags: room.tags ?? [] });
-  }
-
-  for (const poi of matchingPois) {
-    if (!poi.floorId) continue;
-    const floor = floorById.get(poi.floorId);
-    if (!floor) continue;
-    const building = buildingById.get(floor.buildingId);
-    if (!building) continue;
-    const dedupKey = `${poi.label.toLowerCase()}:${poi.floorId}`;
-    if (seen.has(dedupKey)) continue;
-    seen.add(dedupKey);
-    results.push({ id: poi.id, kind: "poi", name: poi.label, buildingName: building.name, floorName: floor.name, floorId: poi.floorId, nodeId: poi.nodeIdStr, tags: poi.tags ?? [] });
-  }
-
-  res.json({ results });
-};
 
 // --- Floor CRUD ---
 
@@ -319,6 +205,28 @@ export const updateFloor = async (
     { returnDocument: "after" },
   );
   if (!floor) notFound("Floor not found");
+
+  // If metersPerPixel changed, recalculate all same-floor edge distances
+  if (result.data.metersPerPixel !== undefined) {
+    const nodes = await NodeModel.find({ floorId: req.params.floorId }).lean();
+    const nodePos = new Map(nodes.map((n) => [n._id.toString(), n.position]));
+
+    const edges = await EdgeModel.find({ floorIds: { $size: 1, $in: [req.params.floorId] } });
+    await Promise.all(
+      edges.map(async (edge) => {
+        const from = nodePos.get(edge.fromNodeId);
+        const to = nodePos.get(edge.toNodeId);
+        if (from && to) {
+          const dx = to.x - from.x;
+          const dy = to.y - from.y;
+          const pixelDist = Math.sqrt(dx * dx + dy * dy);
+          edge.distanceMeters = pixelDist * result.data.metersPerPixel!;
+          await edge.save();
+        }
+      })
+    );
+  }
+
   res.json(floor);
 };
 
@@ -441,6 +349,117 @@ export const getMyBuildings = async (
     name: 1,
   });
   res.json({ buildings });
+};
+
+// Minimal, batched graph previews for the dashboard cards: for each owned
+// building, the lowest-level floor's node positions and edges (as index pairs).
+// No POI/portal joins, walls, rooms, distances or geometry — ~5 indexed queries
+// total regardless of building count.
+export const getMyBuildingPreviews = async (
+  req: Request,
+  res: Response<BuildingPreviewsResponse>,
+) => {
+  const buildings = await BuildingModel.find({ ownerId: req.user!.id });
+  const buildingIds = buildings.map((b) => b.id);
+  if (buildingIds.length === 0) {
+    res.json({ previews: [] });
+    return;
+  }
+
+  // One representative floor per building: the lowest level (first auto-created).
+  const floors = await FloorModel.find({
+    buildingId: { $in: buildingIds },
+  }).sort({ level: 1 });
+  const floorByBuilding = new Map<string, string>();
+  for (const floor of floors) {
+    if (!floorByBuilding.has(floor.buildingId)) {
+      floorByBuilding.set(floor.buildingId, floor.id);
+    }
+  }
+  const floorIds = [...floorByBuilding.values()];
+
+  const [nodeDocs, edgeDocs, wallDocs, roomDocs] = await Promise.all([
+    NodeModel.find(
+      { floorId: { $in: floorIds } },
+      { position: 1, floorId: 1, kind: 1 },
+    ),
+    EdgeModel.find(
+      { floorIds: { $in: floorIds } },
+      { fromNodeId: 1, toNodeId: 1, floorId: 1 },
+    ),
+    WallModel.find({ floorId: { $in: floorIds } }, { points: 1, floorId: 1 }),
+    RoomModel.find({ floorId: { $in: floorIds } }, { outline: 1, floorId: 1 }),
+  ]);
+
+  // Group nodes per floor, preserving order and recording node id → index.
+  // Node kind is encoded as 0 = point, 1 = poi, 2 = portal for the preview.
+  const kindCode: Record<string, number> = { point: 0, poi: 1, portal: 2 };
+  const nodesByFloor = new Map<
+    string,
+    { coords: [number, number, number][]; index: Map<string, number> }
+  >();
+  for (const node of nodeDocs) {
+    let bucket = nodesByFloor.get(node.floorId);
+    if (!bucket) {
+      bucket = { coords: [], index: new Map() };
+      nodesByFloor.set(node.floorId, bucket);
+    }
+    bucket.index.set(node.id, bucket.coords.length);
+    bucket.coords.push([
+      Math.round(node.position.x),
+      Math.round(node.position.y),
+      kindCode[node.kind] ?? 0,
+    ]);
+  }
+
+  // Group edges per floor as index pairs, dropping any edge whose endpoints
+  // aren't both on that floor (e.g. cross-floor portal edges).
+  const edgesByFloor = new Map<string, [number, number][]>();
+  for (const edge of edgeDocs) {
+    const bucket = nodesByFloor.get(edge.floorId);
+    if (!bucket) continue;
+    const from = bucket.index.get(edge.fromNodeId);
+    const to = bucket.index.get(edge.toNodeId);
+    if (from === undefined || to === undefined) continue;
+    const list = edgesByFloor.get(edge.floorId) ?? [];
+    list.push([from, to]);
+    edgesByFloor.set(edge.floorId, list);
+  }
+
+  const round = (pt: { x: number; y: number }): [number, number] => [
+    Math.round(pt.x),
+    Math.round(pt.y),
+  ];
+
+  // Wall polylines (>= 2 points) and room outline polygons (>= 3 points) per floor.
+  const wallsByFloor = new Map<string, [number, number][][]>();
+  for (const wall of wallDocs) {
+    if (!wall.points || wall.points.length < 2) continue;
+    const list = wallsByFloor.get(wall.floorId) ?? [];
+    list.push(wall.points.map(round));
+    wallsByFloor.set(wall.floorId, list);
+  }
+  const roomsByFloor = new Map<string, [number, number][][]>();
+  for (const room of roomDocs) {
+    if (!room.outline || room.outline.length < 3) continue;
+    const list = roomsByFloor.get(room.floorId) ?? [];
+    list.push(room.outline.map(round));
+    roomsByFloor.set(room.floorId, list);
+  }
+
+  const previews: BuildingPreview[] = buildings.map((building) => {
+    const floorId = floorByBuilding.get(building.id);
+    const bucket = floorId ? nodesByFloor.get(floorId) : undefined;
+    return {
+      buildingId: building.id,
+      nodes: bucket?.coords ?? [],
+      edges: (floorId ? edgesByFloor.get(floorId) : undefined) ?? [],
+      walls: (floorId ? wallsByFloor.get(floorId) : undefined) ?? [],
+      rooms: (floorId ? roomsByFloor.get(floorId) : undefined) ?? [],
+    };
+  });
+
+  res.json({ previews });
 };
 
 export const updateBuilding = async (

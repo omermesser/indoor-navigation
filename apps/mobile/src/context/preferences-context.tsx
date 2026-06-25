@@ -9,11 +9,13 @@ export type AppTheme = "light" | "dark" | "system";
 interface Preferences {
   mobilityMode: MobilityMode;
   theme: AppTheme;
+  showOtherBuildingRecents: boolean;
 }
 
 const DEFAULTS: Preferences = {
   mobilityMode: "none",
   theme: "system",
+  showOtherBuildingRecents: true,
 };
 
 interface PreferencesContextValue {

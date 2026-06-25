@@ -31,6 +31,8 @@ export const EditorCanvas = () => {
   const [scale, setScale] = useState(1);
   const [position, setPosition] = useState<Point>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
+  const [isSpaceDown, setIsSpaceDown] = useState(false);
+  const [isShiftDown, setIsShiftDown] = useState(false);
 
   // Drag tracking refs
   const panStartRef = useRef<Point | null>(null);
@@ -70,6 +72,45 @@ export const EditorCanvas = () => {
   useEffect(() => {
     editor.setZoomLevel(Math.round(scale * 100));
   }, [editor, scale]);
+
+  // Space-bar pan: track keydown/up on the window so the canvas doesn't need
+  // focus. When Space is held the cursor switches to "grab" and any left-drag
+  // pans the canvas, matching the convention used in Figma / similar tools.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Skip if the event originates from an input/textarea so typing spaces
+      // inside form fields is unaffected.
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.code === "Space" && !e.repeat) {
+        e.preventDefault();
+        setIsSpaceDown(true);
+      }
+      if (e.key === "Shift") setIsShiftDown(true);
+      // Delete / Backspace → delete selected entity
+      if (
+        (e.key === "Delete" || e.key === "Backspace") &&
+        editor.selection.entity !== "none"
+      ) {
+        e.preventDefault();
+        editor.deleteSelection();
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") {
+        setIsSpaceDown(false);
+        setIsPanning(false);
+        panStartRef.current = null;
+      }
+      if (e.key === "Shift") setIsShiftDown(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, [editor]);
 
   // Coordinate transform utilities
   const pointerToWorld = useCallback((): Point | null => {
@@ -113,13 +154,15 @@ export const EditorCanvas = () => {
     (event: KonvaEventObject<MouseEvent>) => {
       const isStageTarget = event.target === event.target.getStage();
       const isMiddleClick = event.evt.button === 1;
-      const isShiftClick =
+      const isShiftPan =
         isStageTarget &&
         event.evt.button === 0 &&
         event.evt.shiftKey &&
         editor.activeTool === "select";
+      // Space+left-drag pans regardless of tool
+      const isSpacePan = isSpaceDown && event.evt.button === 0;
 
-      if (isMiddleClick || isShiftClick) {
+      if (isMiddleClick || isShiftPan || isSpacePan) {
         event.evt.preventDefault();
         setIsPanning(true);
         const pointer = stageRef.current?.getPointerPosition();
@@ -163,7 +206,7 @@ export const EditorCanvas = () => {
         editor.setIsInspectorOpen(true);
       }
     },
-    [editor, pointerToWorld, snapPointToEightDirections],
+    [editor, isSpaceDown, pointerToWorld, snapPointToEightDirections],
   );
 
   const handleStagePointerMove = useCallback(() => {
@@ -370,11 +413,23 @@ export const EditorCanvas = () => {
       const adjustedPointer = event.evt.shiftKey
         ? getShiftAdjustedPointer(dragStart.pointerPos, currentPointer)
         : currentPointer;
-      const delta = {
+      const rawDelta = {
         x: adjustedPointer.x - dragStart.pointerPos.x,
         y: adjustedPointer.y - dragStart.pointerPos.y,
       };
       const originalPoints = dragStart.originalPoints;
+
+      let delta = rawDelta;
+      if (event.evt.ctrlKey) {
+        // Snap the top-left corner (min-x, min-y) of the wall to the grid.
+        const minX = Math.min(...originalPoints.map((p) => p.x));
+        const minY = Math.min(...originalPoints.map((p) => p.y));
+        const snapped = snapPointToGridWithOffset(
+          { x: minX + rawDelta.x, y: minY + rawDelta.y },
+          editor.map.metersPerPixel,
+        );
+        delta = { x: snapped.x - minX, y: snapped.y - minY };
+      }
 
       editor.setMap((current) => ({
         ...current,
@@ -405,37 +460,38 @@ export const EditorCanvas = () => {
         const adjustedPointer = event.evt.shiftKey
           ? getShiftAdjustedPointer(dragStart.pointerPos, currentPointer)
           : currentPointer;
-        const delta = {
+        const rawDelta = {
           x: adjustedPointer.x - dragStart.pointerPos.x,
           y: adjustedPointer.y - dragStart.pointerPos.y,
         };
         const originalPoints = dragStart.originalPoints;
 
+        let delta = rawDelta;
+        if (event.evt.ctrlKey) {
+          const minX = Math.min(...originalPoints.map((p) => p.x));
+          const minY = Math.min(...originalPoints.map((p) => p.y));
+          const snapped = snapPointToGridWithOffset(
+            { x: minX + rawDelta.x, y: minY + rawDelta.y },
+            editor.map.metersPerPixel,
+          );
+          delta = { x: snapped.x - minX, y: snapped.y - minY };
+        }
+
+        const updatedPoints = originalPoints.map((p) => ({
+          x: p.x + delta.x,
+          y: p.y + delta.y,
+        }));
+
         editor.setMap((current) => ({
           ...current,
           walls: current.walls.map((w) =>
-            w.id === wallId
-              ? {
-                  ...w,
-                  points: originalPoints.map((p) => ({
-                    x: p.x + delta.x,
-                    y: p.y + delta.y,
-                  })),
-                }
-              : w,
+            w.id === wallId ? { ...w, points: updatedPoints } : w,
           ),
         }));
 
         const wallToUpdate = editor.map.walls.find((w) => w.id === wallId);
         if (wallToUpdate) {
-          const updatedWall = {
-            ...wallToUpdate,
-            points: originalPoints.map((p) => ({
-              x: p.x + delta.x,
-              y: p.y + delta.y,
-            })),
-          };
-          editor.syncEntity("wall", updatedWall, 0);
+          editor.syncEntity("wall", { ...wallToUpdate, points: updatedPoints }, 0);
         }
       }
       wallDragStartRef.current = null;
@@ -472,11 +528,23 @@ export const EditorCanvas = () => {
       const adjustedPointer = event.evt.shiftKey
         ? getShiftAdjustedPointer(dragStart.pointerPos, currentPointer)
         : currentPointer;
-      const delta = {
+      const rawDelta = {
         x: adjustedPointer.x - dragStart.pointerPos.x,
         y: adjustedPointer.y - dragStart.pointerPos.y,
       };
       const originalPoints = dragStart.originalPoints;
+
+      let delta = rawDelta;
+      if (event.evt.ctrlKey) {
+        // Snap the top-left corner (min-x, min-y) of the room to the grid.
+        const minX = Math.min(...originalPoints.map((p) => p.x));
+        const minY = Math.min(...originalPoints.map((p) => p.y));
+        const snapped = snapPointToGridWithOffset(
+          { x: minX + rawDelta.x, y: minY + rawDelta.y },
+          editor.map.metersPerPixel,
+        );
+        delta = { x: snapped.x - minX, y: snapped.y - minY };
+      }
 
       editor.setMap((current) => ({
         ...current,
@@ -507,37 +575,38 @@ export const EditorCanvas = () => {
         const adjustedPointer = event.evt.shiftKey
           ? getShiftAdjustedPointer(dragStart.pointerPos, currentPointer)
           : currentPointer;
-        const delta = {
+        const rawDelta = {
           x: adjustedPointer.x - dragStart.pointerPos.x,
           y: adjustedPointer.y - dragStart.pointerPos.y,
         };
         const originalPoints = dragStart.originalPoints;
 
+        let delta = rawDelta;
+        if (event.evt.ctrlKey) {
+          const minX = Math.min(...originalPoints.map((p) => p.x));
+          const minY = Math.min(...originalPoints.map((p) => p.y));
+          const snapped = snapPointToGridWithOffset(
+            { x: minX + rawDelta.x, y: minY + rawDelta.y },
+            editor.map.metersPerPixel,
+          );
+          delta = { x: snapped.x - minX, y: snapped.y - minY };
+        }
+
+        const updatedOutline = originalPoints.map((p) => ({
+          x: p.x + delta.x,
+          y: p.y + delta.y,
+        }));
+
         editor.setMap((current) => ({
           ...current,
           rooms: current.rooms.map((r) =>
-            r.id === roomId
-              ? {
-                  ...r,
-                  outline: originalPoints.map((p) => ({
-                    x: p.x + delta.x,
-                    y: p.y + delta.y,
-                  })),
-                }
-              : r,
+            r.id === roomId ? { ...r, outline: updatedOutline } : r,
           ),
         }));
 
         const roomToUpdate = editor.map.rooms.find((r) => r.id === roomId);
         if (roomToUpdate) {
-          const updatedRoom = {
-            ...roomToUpdate,
-            outline: originalPoints.map((p) => ({
-              x: p.x + delta.x,
-              y: p.y + delta.y,
-            })),
-          };
-          editor.syncEntity("room", updatedRoom, 0);
+          editor.syncEntity("room", { ...roomToUpdate, outline: updatedOutline }, 0);
         }
       }
       roomDragStartRef.current = null;
@@ -552,11 +621,19 @@ export const EditorCanvas = () => {
         return;
       }
       if (editor.edgeStartNodeId === node.id) return;
-      const createdEdge = editor.createEdge(editor.edgeStartNodeId, node.id);
-      if (createdEdge) {
-        editor.setSelection({ entity: "edge", id: createdEdge.id });
-        editor.setEdgeStartNodeId(null);
+      // Guard: skip if an edge already exists in either direction (#2).
+      const alreadyConnected = editor.map.edges.some(
+        (e) =>
+          (e.fromNodeId === editor.edgeStartNodeId && e.toNodeId === node.id) ||
+          (e.fromNodeId === node.id && e.toNodeId === editor.edgeStartNodeId),
+      );
+      if (!alreadyConnected) {
+        const createdEdge = editor.createEdge(editor.edgeStartNodeId, node.id);
+        if (createdEdge) {
+          editor.setSelection({ entity: "edge", id: createdEdge.id });
+        }
       }
+      editor.setEdgeStartNodeId(null);
       return;
     }
 
@@ -570,6 +647,7 @@ export const EditorCanvas = () => {
       <div
         ref={containerRef}
         className="h-full w-full overflow-hidden bg-white"
+        style={{ cursor: (isSpaceDown || (isShiftDown && editor.activeTool === "select")) ? (isPanning ? "grabbing" : "grab") : undefined }}
       >
         <Stage
           width={stageSize.width}
@@ -600,11 +678,15 @@ export const EditorCanvas = () => {
               const isSelected =
                 editor.selection.entity === "room" &&
                 editor.selection.id === room.id;
+              // Rooms pass through clicks when any placement tool is active
+              // so nodes/walls/rooms can be created on top of them (#1).
+              const roomListening = editor.activeTool === "select";
               return (
                 <RoomItem
                   key={room.id}
                   room={room}
                   isSelected={isSelected}
+                  listening={roomListening}
                   draggable={editor.activeTool === "select"}
                   onDragStart={(event) => handleRoomDragStart(event, room.id)}
                   onDragMove={(event) => handleRoomDragMove(event, room.id)}
@@ -622,11 +704,15 @@ export const EditorCanvas = () => {
               const isSelected =
                 editor.selection.entity === "wall" &&
                 editor.selection.id === wall.id;
+              // Walls pass through clicks when any placement tool is active
+              // so nodes/POIs can be placed on top of them.
+              const wallListening = editor.activeTool === "select";
               return (
                 <WallItem
                   key={wall.id}
                   wall={wall}
                   isSelected={isSelected}
+                  listening={wallListening}
                   draggable={editor.activeTool === "select"}
                   onDragStart={(event) => handleWallDragStart(event, wall.id)}
                   onDragMove={(event) => handleWallDragMove(event, wall.id)}

@@ -1,5 +1,12 @@
 import type { FloorMap, NavigationRoute, PortalNode } from "@indoor/map-types";
-import { Canvas, Circle, Group, Line, Path, Rect } from "@shopify/react-native-skia";
+import {
+  Canvas,
+  Circle,
+  Group,
+  Line,
+  Path,
+  Rect,
+} from "@shopify/react-native-skia";
 import { type ReactNode, useMemo } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "@/src/hooks/use-theme";
@@ -20,32 +27,25 @@ interface PinTarget {
   id: string;
   kind: "room" | "poi";
   nodeId?: string;
+  name?: string;
 }
 
 interface SkiaMapCanvasProps {
   width: number;
   height: number;
   floorMap: FloorMap | null;
-  /** Source(floor-px) → screen transform, as reanimated shared values. */
   transform: MapTransform;
-  /**
-   * Initial fit scale. Skia stroke/pin sizes are divided by it so they read well
-   * at the default zoom while still scaling with the map.
-   */
   baseScale: number;
   route?: NavigationRoute | null;
   pinPlace?: PinTarget | null;
   startPin?: PinTarget | null;
-  /** Portal node id to highlight as the floor-transition point for this floor. */
   highlightPortalId?: string | null;
-  /** Floor-px position of the user's current location during navigation. */
   userLocation?: { x: number; y: number } | null;
-  /** Direction the user is heading, as atan2(dy, dx) in floor-px space. 0 = east. */
   userDirectionAngle?: number;
 }
 
 type Position = { x: number; y: number };
-type RoomLabel = {
+type NodeLabel = {
   id: string;
   cx: number;
   cy: number;
@@ -54,7 +54,6 @@ type RoomLabel = {
   height: number;
 };
 
-// Room labels are drawn at a constant on-screen size (readable, upright).
 const ROOM_LABEL_FONT = 12;
 const ROOM_LABEL_LINE_HEIGHT = 15;
 const ROOM_LABEL_CHAR_WIDTH_FACTOR = 0.6;
@@ -98,33 +97,43 @@ function buildWrappedLines(
   return lines;
 }
 
-// Classic teardrop navigation pin whose tip sits exactly on (x, y).
-function MapPin({
-  x,
-  y,
-  color,
-  r,
-}: {
-  x: number;
-  y: number;
-  color: string;
-  r: number;
-}) {
-  const bulbCy = y - r * 1.6;
-  const baseY = bulbCy + r * 0.25;
-  const triangle = `M ${x} ${y} L ${x - r * 0.72} ${baseY} L ${x + r * 0.72} ${baseY} Z`;
+// Pure React Native CSS Teardrop Pin
+function CSSMapPin({ color }: { color: string }) {
+  const PIN_SIZE = 24;
   return (
-    <>
-      <Path path={triangle} color={color} />
-      <Circle cx={x} cy={bulbCy} r={r} color={color} />
-      <Circle cx={x} cy={bulbCy} r={r * 0.42} color="#ffffff" />
-    </>
+    <View
+      style={{
+        width: PIN_SIZE,
+        height: PIN_SIZE,
+        backgroundColor: color,
+        borderTopLeftRadius: PIN_SIZE / 2,
+        borderTopRightRadius: PIN_SIZE / 2,
+        borderBottomLeftRadius: PIN_SIZE / 2,
+        borderBottomRightRadius: 0,
+        transform: [{ rotate: "45deg" }],
+        alignItems: "center",
+        justifyContent: "center",
+        borderWidth: 1.5,
+        borderColor: "#ffffff",
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.2,
+        shadowRadius: 3,
+        elevation: 4,
+      }}
+    >
+      <View
+        style={{
+          width: PIN_SIZE * 0.35,
+          height: PIN_SIZE * 0.35,
+          borderRadius: PIN_SIZE,
+          backgroundColor: "#ffffff",
+        }}
+      />
+    </View>
   );
 }
 
-// Positions a child at the transformed screen point of a source anchor, but
-// applies translate ONLY — so text/icons stay upright and constant-size while
-// the map rotates and zooms underneath them.
 function UprightMarker({
   transform,
   ax,
@@ -132,6 +141,7 @@ function UprightMarker({
   width,
   height,
   directionAngle,
+  offsetY = 0,
   children,
 }: {
   transform: MapTransform;
@@ -139,8 +149,8 @@ function UprightMarker({
   ay: number;
   width: number;
   height: number;
-  /** atan2(dy,dx) floor-space direction. When set, rotates the child to face that direction. */
   directionAngle?: number;
+  offsetY?: number;
   children: ReactNode;
 }) {
   const { scale, angle, tx, ty } = transform;
@@ -149,15 +159,14 @@ function UprightMarker({
     const sin = Math.sin(angle.value);
     const sx = scale.value * (cos * ax - sin * ay) + tx.value;
     const sy = scale.value * (sin * ax + cos * ay) + ty.value;
-    // Icon image points up (−Y). To face atan2-angle α in floor space after map
-    // rotation θ: screen rotation = α + θ + π/2 (the π/2 offsets icon's default up).
-    const rotRad = directionAngle !== undefined
-      ? directionAngle + angle.value + Math.PI / 2
-      : 0;
+    const rotRad =
+      directionAngle !== undefined
+        ? directionAngle + angle.value + Math.PI / 2
+        : 0;
     return {
       transform: [
         { translateX: sx - width / 2 },
-        { translateY: sy - height / 2 },
+        { translateY: sy - height / 2 + (offsetY ?? 0) },
         { rotate: `${rotRad}rad` },
       ],
     };
@@ -198,131 +207,158 @@ export default function SkiaMapCanvas({
 
   const { scale, angle, tx, ty } = transform;
 
-  // Whole-scene transform for map geometry (UI thread, no React re-render).
   const groupTransform = useDerivedValue(() => [
     { translateX: tx.value },
     { translateY: ty.value },
     { rotate: angle.value },
     { scale: scale.value },
   ]);
-  // Cancels the scene rotation for the nav pins so they keep pointing down.
-  const counterRotate = useDerivedValue(() => [{ rotate: -angle.value }]);
-
-  // Inverse of the base fit scale: Skia sizes authored in screen px look right
-  // at the initial zoom and then scale with the map.
   const k = baseScale > 0 ? 1 / baseScale : 1;
 
-  const { roomLabels, hasContent, routePathString, portalMarkers, startCenter, endCenter, boundary } =
-    useMemo(() => {
-      const nodes = floorMap?.nodes ?? [];
-      const rooms = floorMap?.rooms ?? [];
-      const walls = floorMap?.walls ?? [];
+  const {
+    poiLabels,
+    hasContent,
+    routePathString,
+    portalMarkers,
+    startCenter,
+    endCenter,
+    boundary,
+  } = useMemo(() => {
+    const nodes = floorMap?.nodes ?? [];
+    const rooms = floorMap?.rooms ?? [];
+    const walls = floorMap?.walls ?? [];
 
-      if (nodes.length === 0 && rooms.length === 0 && walls.length === 0) {
-        return {
-          roomLabels: [] as RoomLabel[],
-          hasContent: false,
-          routePathString: null as string | null,
-          portalMarkers: [] as { id: string; position: Position; portalKind: string }[],
-          startCenter: null as Position | null,
-          endCenter: null as Position | null,
-          boundary: null as Position[] | null,
-        };
-      }
-
-      const nodeLookup = new Map(nodes.map((n) => [n.id, n.position]));
-
-      const routePositions = (route?.nodeIds ?? [])
-        .map((id) => nodeLookup.get(id))
-        .filter((p): p is Position => p !== undefined);
-      const routePathString =
-        routePositions.length >= 2
-          ? routePositions
-              .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`)
-              .join(" ")
-          : null;
-
-      const portalMarkers = nodes
-        .filter((n): n is PortalNode => n.kind === "portal")
-        .map((n) => ({ id: n.id, position: n.position, portalKind: n.data.portalKind }));
-
-      const centerFor = (pin: PinTarget | null): Position | null => {
-        if (!pin) return null;
-        if (pin.kind === "room") {
-          const room = rooms.find((r) => r.id === pin.id);
-          const outline = room?.outline ?? [];
-          if (outline.length > 0) {
-            const xs = outline.map((p) => p.x);
-            const ys = outline.map((p) => p.y);
-            return {
-              x: (Math.min(...xs) + Math.max(...xs)) / 2,
-              y: (Math.min(...ys) + Math.max(...ys)) / 2,
-            };
-          }
-          return null;
-        }
-        if (pin.kind === "poi" && pin.nodeId) return nodeLookup.get(pin.nodeId) ?? null;
-        return null;
+    if (nodes.length === 0 && rooms.length === 0 && walls.length === 0) {
+      return {
+        poiLabels: [] as NodeLabel[],
+        hasContent: false,
+        routePathString: null as string | null,
+        portalMarkers: [] as {
+          id: string;
+          position: Position;
+          portalKind: string;
+        }[],
+        startCenter: null as Position | null,
+        endCenter: null as Position | null,
+        boundary: null as Position[] | null,
       };
-      // Pins are per-floor: the green start pin shows only on the start floor and
-      // the red destination pin only on the destination floor. They are NOT derived
-      // from the route endpoints — on an intermediate floor those endpoints are
-      // transition portals, not the real origin/destination.
-      const startCenter = centerFor(startPin);
-      const endCenter = centerFor(pinPlace);
+    }
 
-      const maxChars = Math.max(
-        4,
-        Math.floor((ROOM_LABEL_MAX_WIDTH - 12) / (ROOM_LABEL_FONT * ROOM_LABEL_CHAR_WIDTH_FACTOR)),
-      );
-      const roomLabels = rooms
-        .map((room): RoomLabel | null => {
-          const outline = room.outline ?? [];
-          if (!room.name || outline.length < 3) return null;
+    const nodeLookup = new Map(nodes.map((n) => [n.id, n.position]));
+      
+    const poiPositionByName = new Map<string, Position>();
+    for (const n of nodes) {
+      if (n.kind === "poi" && n.data.label) {
+        poiPositionByName.set(n.data.label.trim().toLowerCase(), n.position);
+      }
+    }
+
+    const routePositions = (route?.nodeIds ?? [])
+      .map((id) => nodeLookup.get(id))
+      .filter((p): p is Position => p !== undefined);
+    const routePathString =
+      routePositions.length >= 2
+        ? routePositions
+            .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`)
+            .join(" ")
+        : null;
+
+    const portalMarkers = nodes
+      .filter((n): n is PortalNode => n.kind === "portal")
+      .map((n) => ({ id: n.id, position: n.position, portalKind: n.data.portalKind }));
+
+    const centerFor = (pin: PinTarget | null): Position | null => {
+      if (!pin) return null;
+      if (pin.kind === "room") {
+        if (pin.name) {
+          const pos = poiPositionByName.get(pin.name.trim().toLowerCase());
+          if (pos) return pos;
+        }
+        const room = rooms.find((r) => r.id === pin.id);
+        const outline = room?.outline ?? [];
+        if (outline.length > 0) {
           const xs = outline.map((p) => p.x);
           const ys = outline.map((p) => p.y);
-          const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-          const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-          const normalized = room.name.trim().replace(/\s+/g, " ");
-          let lines = buildWrappedLines(normalized.split(" "), maxChars) ?? [normalized];
-          if (lines.length > ROOM_LABEL_MAX_LINES) lines = lines.slice(0, ROOM_LABEL_MAX_LINES);
           return {
-            id: room.id,
-            cx,
-            cy,
-            text: lines.join("\n"),
-            lineCount: lines.length,
-            height: lines.length * ROOM_LABEL_LINE_HEIGHT + 6,
+            x: (Math.min(...xs) + Math.max(...xs)) / 2,
+            y: (Math.min(...ys) + Math.max(...ys)) / 2,
           };
-        })
-        .filter((label): label is RoomLabel => label !== null);
+        }
+      }
+      if (pin.nodeId) {
+        const pos = nodeLookup.get(pin.nodeId);
+        if (pos) return pos;
+      }
+      return null;
+    };
+      
+    const startCenter = centerFor(startPin);
+    const endCenter = centerFor(pinPlace);
 
-      const allPoints: Position[] = [
-        ...nodes.map((n) => n.position),
-        ...rooms.flatMap((r) => r.outline ?? []),
-        ...walls.flatMap((w) => w.points),
-      ];
-      const xs = allPoints.map((p) => p.x);
-      const ys = allPoints.map((p) => p.y);
-      const minX = Math.min(...xs);
-      const maxX = Math.max(...xs);
-      const minY = Math.min(...ys);
-      const maxY = Math.max(...ys);
-      const boundary: Position[] = [
-        { x: minX, y: minY },
-        { x: maxX, y: minY },
-        { x: maxX, y: maxY },
-        { x: minX, y: maxY },
-      ];
+    const maxChars = Math.max(
+      4,
+      Math.floor((ROOM_LABEL_MAX_WIDTH - 12) / (ROOM_LABEL_FONT * ROOM_LABEL_CHAR_WIDTH_FACTOR)),
+    );
 
-      return { roomLabels, hasContent: true, routePathString, portalMarkers, startCenter, endCenter, boundary };
-    }, [floorMap, route, pinPlace, startPin]);
+    const poiLabels = nodes
+      .filter((n): n is import("@indoor/map-types").PoiNode => n.kind === "poi")
+      .map((poi): NodeLabel | null => {
+        if (!poi.data.label) return null;
+          
+        const cx = poi.position.x;
+        const cy = poi.position.y;
+          
+        // Don't draw background text if a pin is covering this exact POI coordinate
+        if (startCenter && cx === startCenter.x && cy === startCenter.y) return null;
+        if (endCenter && cx === endCenter.x && cy === endCenter.y) return null;
+
+        const normalized = poi.data.label.trim().replace(/\s+/g, " ");
+        let lines = buildWrappedLines(normalized.split(" "), maxChars) ?? [normalized];
+        if (lines.length > ROOM_LABEL_MAX_LINES) lines = lines.slice(0, ROOM_LABEL_MAX_LINES);
+        return {
+          id: poi.id,
+          cx,
+          cy,
+          text: lines.join("\n"),
+          lineCount: lines.length,
+          height: lines.length * ROOM_LABEL_LINE_HEIGHT + 6,
+        };
+      })
+      .filter((label): label is NodeLabel => label !== null);
+
+    const allPoints: Position[] = [
+      ...nodes.map((n) => n.position),
+      ...rooms.flatMap((r) => r.outline ?? []),
+      ...walls.flatMap((w) => w.points),
+    ];
+    const xs = allPoints.map((p) => p.x);
+    const ys = allPoints.map((p) => p.y);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    const boundary: Position[] = [
+      { x: minX, y: minY },
+      { x: maxX, y: minY },
+      { x: maxX, y: maxY },
+      { x: minX, y: maxY },
+    ];
+
+    return {
+      poiLabels,
+      hasContent: true,
+      routePathString,
+      portalMarkers,
+      startCenter,
+      endCenter,
+      boundary,
+    };
+  }, [floorMap, route, pinPlace, startPin]);
 
   const rooms = floorMap?.rooms ?? [];
   const walls = floorMap?.walls ?? [];
   const stroke = 2 * k;
   const routeStroke = 4 * k;
-  const pinR = 9 * k;
 
   return (
     <View style={[styles.container, { width, height, backgroundColor: mapBg }]}>
@@ -387,19 +423,6 @@ export default function SkiaMapCanvas({
                 );
               })
             : null}
-
-          {/* Nav pins ride the scene transform but counter-rotate so they keep
-              pointing down. */}
-          {startCenter ? (
-            <Group origin={startCenter} transform={counterRotate}>
-              <MapPin x={startCenter.x} y={startCenter.y} color="#16a34a" r={pinR} />
-            </Group>
-          ) : null}
-          {endCenter ? (
-            <Group origin={endCenter} transform={counterRotate}>
-              <MapPin x={endCenter.x} y={endCenter.y} color="#dc2626" r={pinR} />
-            </Group>
-          ) : null}
         </Group>
       </Canvas>
 
@@ -421,9 +444,11 @@ export default function SkiaMapCanvas({
                   backgroundColor:
                     marker.portalKind === "elevator"
                       ? "#1d4ed8"
-                      : marker.portalKind === "stairs"
-                        ? "#7c3aed"
-                        : "#374151",
+                      : marker.portalKind === "escalator"
+                        ? "#059669"
+                        : marker.portalKind === "stairs"
+                          ? "#7c3aed"
+                          : "#374151",
                 },
                 marker.id === highlightPortalId
                   ? { borderWidth: 3, borderColor: "#f59e0b" }
@@ -434,7 +459,9 @@ export default function SkiaMapCanvas({
                 source={
                   marker.portalKind === "elevator"
                     ? require("../../../assets/images/elevator-icon.png")
-                    : require("../../../assets/images/stairs-icon.png")
+                    : marker.portalKind === "escalator"
+                      ? require("../../../assets/images/escalator-icon.png")
+                      : require("../../../assets/images/stairs-icon.png")
                 }
                 resizeMode="contain"
                 style={styles.portalIcon}
@@ -460,7 +487,47 @@ export default function SkiaMapCanvas({
           </UprightMarker>
         ) : null}
 
-        {roomLabels.map((label) => (
+        {startCenter ? (
+          <UprightMarker
+            transform={transform}
+            ax={startCenter.x}
+            ay={startCenter.y}
+            width={24}
+            height={24}
+            offsetY={-17} // Shift up so the tip (which is ~17px below center) touches the anchor
+          >
+            <CSSMapPin color="#16a34a" />
+            {startPin?.name ? (
+              <View style={styles.pinTextContainer}>
+                <Text style={[styles.pinText, { color: "#16a34a" }]}>
+                  {startPin.name}
+                </Text>
+              </View>
+            ) : null}
+          </UprightMarker>
+        ) : null}
+
+        {endCenter ? (
+          <UprightMarker
+            transform={transform}
+            ax={endCenter.x}
+            ay={endCenter.y}
+            width={24}
+            height={24}
+            offsetY={-17}
+          >
+            <CSSMapPin color="#dc2626" />
+            {pinPlace?.name ? (
+              <View style={styles.pinTextContainer}>
+                <Text style={[styles.pinText, { color: "#dc2626" }]}>
+                  {pinPlace.name}
+                </Text>
+              </View>
+            ) : null}
+          </UprightMarker>
+        ) : null}
+
+        {poiLabels.map((label) => (
           <UprightMarker
             key={label.id}
             transform={transform}
@@ -468,6 +535,7 @@ export default function SkiaMapCanvas({
             ay={label.cy}
             width={ROOM_LABEL_MAX_WIDTH}
             height={label.height}
+            offsetY={0} // Text sits perfectly dead center on the floor coordinate
           >
             <Text numberOfLines={label.lineCount} style={[styles.roomLabelText, { color: labelText, backgroundColor: labelBg }]}>
               {label.text}
@@ -526,5 +594,23 @@ const styles = StyleSheet.create({
   userLocationIcon: {
     width: USER_LOCATION_SIZE,
     height: USER_LOCATION_SIZE,
+  },
+  pinTextContainer: {
+    position: "absolute",
+    left: 28, // Just outside the 24px pin
+    top: -100, // Expand generously so it can vertically center many lines
+    bottom: -100,
+    justifyContent: "center",
+    paddingLeft: 4,
+    width: 150,
+  },
+  pinText: {
+    textAlign: "left",
+    fontWeight: "700",
+    fontSize: 14,
+    elevation: 4,
+    textShadowColor: "rgba(255, 255, 255, 0.9)",
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 4,
   },
 });

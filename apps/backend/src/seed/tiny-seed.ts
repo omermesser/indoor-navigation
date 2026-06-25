@@ -29,7 +29,7 @@ export const seededBuildings: Building[] = [
   {
     id: SEEDED_BUILDING_ID,
     name: "Central Hospital",
-    code: "CH",
+    code: "CHT",
     address: "1 Medical Center Dr",
     ownerId: SEEDED_OWNER_ID,
   },

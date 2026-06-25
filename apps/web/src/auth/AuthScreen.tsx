@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { ActionButton } from "../components/ui/ActionButton";
+import { Logo } from "../components/ui/Logo";
 import { getApiErrorCode } from "../api/client";
 import { useAuth } from "./AuthContext";
 
 type Mode = "login" | "register";
 
 const fieldClassName =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15";
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15";
 
 const labelClassName =
   "text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-slate-500";
@@ -77,13 +78,8 @@ export const AuthScreen = () => {
     <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-2xl shadow-lg shadow-blue-600/25">
-            🧭
-          </div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            Indoor Navigation
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">Map editor</p>
+          <Logo className="h-24" />
+          <p className="mt-3 text-sm text-slate-500">Map editor</p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xl ring-1 ring-slate-950/5">
@@ -166,7 +162,7 @@ export const AuthScreen = () => {
                 Already have an account?{" "}
                 <button
                   type="button"
-                  className="font-semibold text-blue-600 hover:text-blue-700"
+                  className="font-semibold text-brand-600 hover:text-brand-700 hover:underline"
                   onClick={() => switchMode("login")}
                 >
                   Sign in
@@ -177,7 +173,7 @@ export const AuthScreen = () => {
                 Don&apos;t have an account?{" "}
                 <button
                   type="button"
-                  className="font-semibold text-blue-600 hover:text-blue-700"
+                  className="font-semibold text-brand-600 hover:text-brand-700 hover:underline"
                   onClick={() => switchMode("register")}
                 >
                   Create one

@@ -1,7 +1,7 @@
 import type { MapEdge, MapNode } from "@indoor/map-types";
 
-export const GRID_DOT_COLOR = "#808080";
-export const GRID_DOT_RADIUS = 0.55;
+export const GRID_DOT_COLOR = "#7b8fa8";
+export const GRID_DOT_RADIUS = 0.75;
 
 export const getNodeFillColor = (
   isSelected: boolean,
@@ -19,10 +19,11 @@ export const getNodeFillColor = (
   switch (kind) {
     case "poi":
       return "#059669";
-    case "point":
     case "portal":
+      return "#0ea5e9";
+    case "point":
     default:
-      return "#030213";
+      return "#0a3d3a";
   }
 };
 
@@ -33,10 +34,10 @@ export const getEdgeLabelColor = (isSelected: boolean): string =>
   isSelected ? "#ea580c" : "#475569";
 
 export const getRoomFillColor = (isSelected: boolean): string =>
-  isSelected ? "rgba(59, 130, 246, 0.34)" : "rgba(59, 130, 246, 0.18)";
+  isSelected ? "rgba(80, 140, 230, 0.32)" : "rgba(80, 140, 230, 0.16)";
 
 export const getRoomStrokeColor = (isSelected: boolean): string =>
-  isSelected ? "#2563eb" : "#1d4ed8";
+  isSelected ? "#3b82f6" : "#2563eb";
 
 export const getWallStrokeColor = (isSelected: boolean): string =>
   isSelected ? "#dc2626" : "#0f172a";

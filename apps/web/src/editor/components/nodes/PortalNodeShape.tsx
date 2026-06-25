@@ -1,4 +1,4 @@
-import { Circle } from "react-konva";
+import { Line } from "react-konva";
 import type { PortalNode } from "@indoor/map-types";
 
 export const PortalNodeShape = ({
@@ -11,14 +11,14 @@ export const PortalNodeShape = ({
   radius: number;
 }) => {
   return (
-    <Circle
-      x={0}
-      y={0}
-      radius={radius}
+    <Line
+      points={[0, -radius, radius, 0, 0, radius, -radius, 0]}
+      closed
       fill={fill}
       name={`node-${node.kind}`}
       stroke="#ffffff"
       strokeWidth={2}
+      lineJoin="round"
     />
   );
 };

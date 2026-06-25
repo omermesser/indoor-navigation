@@ -22,7 +22,7 @@ export const ToolIcon = ({ tool, active }: ToolIconProps) => {
     <span
       className={cn(
         "material-symbols-outlined text-[20px] leading-none",
-        active ? "text-blue-700" : "text-slate-400",
+        active ? "text-brand-700" : "text-slate-400",
       )}
       aria-hidden="true"
     >
