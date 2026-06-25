@@ -502,28 +502,9 @@ export const EditorTopBar = () => {
         </div>
       </div>
 
-      {/* ── Right: undo/redo, sync status, export, user ── */}
+      {/* ── Right: sync status, user ── */}
       <div className="flex items-center gap-1.5">
-        <button type="button" className={iconButton} aria-label="Undo">
-          <span
-            className="material-symbols-outlined leading-none"
-            style={{ fontSize: "20px" }}
-          >
-            undo
-          </span>
-        </button>
-        <button type="button" className={iconButton} aria-label="Redo">
-          <span
-            className="material-symbols-outlined leading-none"
-            style={{ fontSize: "20px" }}
-          >
-            redo
-          </span>
-        </button>
-
-        <div className="mx-1 h-5 w-px bg-slate-200" />
-
-        <div className="flex w-28 items-center gap-2 px-1 text-[0.7rem] font-semibold tracking-wider text-slate-400">
+        <div className="flex items-center gap-1.5 px-1 text-[0.7rem] font-semibold tracking-wider text-slate-400">
           {syncStatus === "error" ? (
             <>
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
@@ -536,22 +517,6 @@ export const EditorTopBar = () => {
             </>
           )}
         </div>
-
-        <ActionButton
-          variant="primary"
-          size="sm"
-          className="h-8 px-3.5"
-          leadingIcon={
-            <span
-              className="material-symbols-outlined leading-none"
-              style={{ fontSize: "18px" }}
-            >
-              ios_share
-            </span>
-          }
-        >
-          Export
-        </ActionButton>
 
         <div className="mx-1 h-5 w-px bg-slate-200" />
 
