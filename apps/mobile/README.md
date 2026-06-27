@@ -1,73 +1,61 @@
-# Welcome to your Expo app 👋
+# 📱 Indoor Navigation Mobile App
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+The universal mobile navigation client for visitors and staff. Built with Expo, React Native, and high-performance **React Native Skia** 2D canvas graphics.
 
-## Get started
+---
 
-1. Install dependencies
+## 🌟 Key Capabilities
 
-   ```bash
-   npm install
-   ```
+- **Interactive Navigation**: Navigate through buildings with step-by-step directions across multiple floors.
+- **QR Code Localization**: Scan QR codes to instantly set your starting location and switch between buildings.
+- **Offline-First Capabilities**: Local database caching so maps and routing work without network connectivity.
 
-2. Start the app
+---
 
-   ```bash
-   npx expo start
-   ```
+## 🚀 Running in Development
 
-3. Configure backend API base URL (optional)
-
-   ```bash
-   EXPO_PUBLIC_API_BASE_URL=http://localhost:3001
-   ```
-
-   Notes:
-   - Android emulator default in code is `http://10.0.2.2:3001`
-   - iOS/web default in code is `http://localhost:3001`
-
-4. Seed tiny backend data (no anchors) in another terminal
-
-   ```bash
-   npm run seed:tiny --workspace=apps/backend
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Current vertical slice
-
-- Home tab bootstraps data from backend split endpoints
-- Home tab renders floor image + edges + nodes using React Native Skia
-- Tiny seed includes building/floor/nodes/edges/POIs and intentionally no anchors
-- Anchors endpoint is still called and expected to return an empty array with tiny seed
-
-## Get a fresh project
-
-When you're ready, run:
+Start the Expo development server:
 
 ```bash
-npm run reset-project
+npm run start
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Scan the terminal QR code using the **Expo Go** app on your physical phone (highly recommended for ease of use), or press `a` to open in the Android Emulator, or `i` for the iOS Simulator.
 
-## Learn more
+---
 
-To learn more about developing your project with Expo, look at the following resources:
+## 🌐 Network & IP Configuration (`.env`)
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Because mobile devices run inside isolated network sandboxes (emulators or physical hardware), configuring the correct backend API address is critical.
 
-## Join the community
+Create a `.env` file in `apps/mobile/` (or pass via terminal env):
 
-Join our community of developers creating universal apps.
+```env
+EXPO_PUBLIC_API_BASE_URL=http://192.168.1.45:3001
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+### IP Resolution Rules
+
+1. **Physical Phones (Wi-Fi QR Testing via Expo Go)**:
+   Your phone cannot reach `localhost`. You MUST supply your computer's local Wi-Fi IP address:
+
+   ```env
+   EXPO_PUBLIC_API_BASE_URL=http://192.168.1.45:3001
+   ```
+
+   _(Ensure your PC firewall permits incoming TCP connections on port 3001)_
+
+2. **iOS Simulator / Web Browser**:
+   `http://localhost:3001` works perfectly.
+
+3. **Android Studio Emulator**:
+   Localhost refers to the Android VM itself. Use the special Android loopback IP:
+   ```env
+   EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:3001
+   ```
+
+---
+
+## 📦 EAS Build
+
+Please refer to the official [Expo EAS Documentation](https://docs.expo.dev/eas/) for detailed guides and setup.
