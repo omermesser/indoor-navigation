@@ -24,7 +24,9 @@ type FloorInput = Omit<Floor, "id" | "buildingId">;
 // only supply the descriptive fields.
 type BuildingInput = Omit<Building, "id" | "ownerId">;
 
-const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3001";
+const baseUrl =
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.DEV ? "http://localhost:3001" : "");
 
 // withCredentials lets the browser store the httpOnly auth cookie from the
 // login/register Set-Cookie response and send it on every subsequent request.

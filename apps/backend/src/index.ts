@@ -32,9 +32,33 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+import path from "path";
+import fs from "fs";
+import { fileURLToPath } from "url";
+
 app.use("/api/auth", authRouter);
 app.use("/api", mapsRouter);
 app.use("/api", editorRouter);
+
+// Serve built static web app if available (production monorepo deployment)
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const webDistPath = path.resolve(__dirname, "../../web/dist");
+
+if (fs.existsSync(webDistPath)) {
+  app.use(express.static(webDistPath));
+  app.use((req, res, next) => {
+    if (
+      req.method !== "GET" ||
+      req.path.startsWith("/api/") ||
+      req.path === "/health"
+    ) {
+      next();
+      return;
+    }
+    res.sendFile(path.join(webDistPath, "index.html"));
+  });
+}
 
 app.use(
   (
