@@ -666,6 +666,16 @@ export default function HomeScreen() {
     return map;
   }, [graph.nodes]);
 
+  const floorNameById = useMemo(
+    () => new Map(floors.map((f) => [f.id, f.name])),
+    [floors],
+  );
+
+  const floorLevelById = useMemo(
+    () => new Map(floors.map((f) => [f.id, f.level])),
+    [floors],
+  );
+
   useEffect(() => {
     if (!computedRoute || graph.nodes.length === 0) {
       setNavSteps([]);
@@ -763,16 +773,6 @@ export default function HomeScreen() {
   const currentFloorRoute = currentSegment
     ? { nodeIds: currentSegment.nodeIds }
     : null;
-
-  const floorNameById = useMemo(
-    () => new Map(floors.map((f) => [f.id, f.name])),
-    [floors],
-  );
-
-  const floorLevelById = useMemo(
-    () => new Map(floors.map((f) => [f.id, f.level])),
-    [floors],
-  );
   // While floors are still loading in the background, a cross-floor route may not
   // be computable yet — hold off on "no route" until the load has settled (every
   // floor fetched, fell back to cache, or was given up).
@@ -1268,13 +1268,13 @@ export default function HomeScreen() {
 
       <View style={styles.mapContainer}>
         {status === "idle" || status === "loading" ? (
-          <ActivityIndicator size="large" color={colors.primary} />
+          <ActivityIndicator size="large" color={colors.accent} />
         ) : status === "error" ? (
-          <Text style={{ textAlign: "center", padding: 20, color: colors.error }}>
+          <Text style={{ textAlign: "center", padding: 20, color: colors.danger }}>
             {errorMessage || "Failed to load map."}
           </Text>
         ) : !floorMap ? (
-          <ActivityIndicator size="large" color={colors.primary} />
+          <ActivityIndicator size="large" color={colors.accent} />
         ) : (
           <>
             <Pressable style={styles.compassButton} onPress={resetView} accessibilityLabel="Reset map orientation">
