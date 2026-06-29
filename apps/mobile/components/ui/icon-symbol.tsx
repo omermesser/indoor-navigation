@@ -40,6 +40,7 @@ const MAPPING = {
   'arrow.right.to.line': 'arrow-forward',
   'arrow.up.arrow.down': 'swap-vert',
   'xmark': 'close',
+  'building.2': 'domain',
 } as IconMapping;
 
 /**
