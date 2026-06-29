@@ -786,9 +786,10 @@ export const EditorCanvas = () => {
                   dash={[9, 6]}
                   lineCap="round"
                   lineJoin="round"
+                  listening={false}
                   closed={
                     editor.activeTool === "room" &&
-                    editor.draftPoints.length >= 3
+                    editor.draftPoints.length >= 1
                   }
                 />
                 {editor.draftPoints.map((point, idx) => (

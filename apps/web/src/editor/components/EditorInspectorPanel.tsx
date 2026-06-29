@@ -140,7 +140,7 @@ export const EditorInspectorPanel = () => {
                         onClick={() => {
                           if (
                             editor.activeTool === "wall" &&
-                            editor.draftPoints.length >= 2
+                            editor.draftPoints.length >= 1
                           ) {
                             const wall = editor.createWall(editor.draftPoints);
                             if (wall) {
@@ -154,7 +154,7 @@ export const EditorInspectorPanel = () => {
 
                           if (
                             editor.activeTool === "room" &&
-                            editor.draftPoints.length >= 3
+                            editor.draftPoints.length >= 1
                           ) {
                             const room = editor.createRoom(editor.draftPoints);
                             if (room) {
@@ -166,12 +166,7 @@ export const EditorInspectorPanel = () => {
                             editor.clearDraftState();
                           }
                         }}
-                        disabled={
-                          (editor.activeTool === "wall" &&
-                            editor.draftPoints.length < 2) ||
-                          (editor.activeTool === "room" &&
-                            editor.draftPoints.length < 3)
-                        }
+                        disabled={editor.draftPoints.length < 1}
                       >
                         Finalize shape
                       </InspectorActionButton>
@@ -183,10 +178,6 @@ export const EditorInspectorPanel = () => {
                         Cancel draft
                       </InspectorActionButton>
                     </div>
-                    <p className="text-sm text-slate-600">
-                      {editor.draftPoints.length} /{" "}
-                      {editor.activeTool === "wall" ? 2 : 3} points
-                    </p>
                   </PanelCard>
                 ) : null}
               </>

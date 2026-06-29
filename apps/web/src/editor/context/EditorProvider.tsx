@@ -202,7 +202,7 @@ export const EditorProvider = ({
   };
 
   const createWall = (points: Point[]) => {
-    if (points.length < 2) {
+    if (points.length < 1) {
       return null;
     }
 
@@ -226,7 +226,7 @@ export const EditorProvider = ({
   };
 
   const createRoom = (points: Point[]) => {
-    if (points.length < 3) {
+    if (points.length < 1) {
       return null;
     }
 
