@@ -12,6 +12,7 @@ import {
 import { useRouter } from "expo-router";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useTheme } from "@/src/hooks/use-theme";
+import { Logo } from "@/src/components/Logo";
 
 export function HamburgerMenu() {
   const router = useRouter();
@@ -70,10 +71,7 @@ export function HamburgerMenu() {
             ]}
           >
             <View style={styles.logoSection}>
-              <Image
-                source={require("@/assets/images/icon.png")}
-                style={styles.logoImage}
-              />
+              <Logo size={36} showWordmark={true} />
             </View>
 
             <View style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />

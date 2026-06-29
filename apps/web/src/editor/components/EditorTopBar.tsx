@@ -211,7 +211,7 @@ export const EditorTopBar = () => {
             >
               layers
             </span>
-            <span className="max-w-40 truncate">
+            <span className="whitespace-nowrap">
               {currentFloor
                 ? `${currentFloor.name} · L${currentFloor.level}`
                 : isLoading
@@ -264,7 +264,7 @@ export const EditorTopBar = () => {
           {isPanelOpen ? (
             <div
               role={panelMode === "list" ? "menu" : "dialog"}
-              className="absolute left-0 top-full z-20 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl ring-1 ring-slate-950/5"
+              className="absolute left-0 top-full z-20 mt-2 w-max min-w-[20rem] max-w-[90vw] rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl ring-1 ring-slate-950/5"
             >
               {/* ── LIST VIEW ── */}
               {panelMode === "list" ? (
@@ -297,7 +297,7 @@ export const EditorTopBar = () => {
                             >
                               check
                             </span>
-                            <span className="flex-1 truncate">
+                            <span className="flex-1 whitespace-nowrap pr-2">
                               {floor.name}
                             </span>
                             <span className="text-xs font-medium text-slate-400">

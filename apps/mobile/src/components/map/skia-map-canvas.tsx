@@ -201,7 +201,6 @@ export default function SkiaMapCanvas({
   const roomLine       = dark ? "#2e4a42" : "#d9e7f7";
   const wallBlocking   = dark ? "#6aaa96" : "#223449";
   const wallSoft       = dark ? "#3a5a50" : "#89a0ba";
-  const boundaryColor  = dark ? "#4a8070" : "#4e647d";
   const labelText      = dark ? "#c0dcd4" : "#223449";
   const labelBg        = dark ? "rgba(22,35,32,0.88)" : "rgba(255,255,255,0.82)";
 
@@ -385,16 +384,20 @@ export default function SkiaMapCanvas({
 
           {walls.map((wall) => {
             if (wall.points.length < 2) return null;
-            return (
-              <Line
-                key={wall.id}
-                p1={wall.points[0]}
-                p2={wall.points[1]}
-                color={wall.isBlocking ? wallBlocking : wallSoft}
-                style="stroke"
-                strokeWidth={stroke}
-              />
-            );
+            return wall.points.map((point, index) => {
+              if (index === wall.points.length - 1) return null;
+              const next = wall.points[index + 1];
+              return (
+                <Line
+                  key={`${wall.id}-${index}`}
+                  p1={point}
+                  p2={next}
+                  color={wall.isBlocking ? wallBlocking : wallSoft}
+                  style="stroke"
+                  strokeWidth={stroke}
+                />
+              );
+            });
           })}
 
           {routePathString !== null ? (
@@ -407,22 +410,6 @@ export default function SkiaMapCanvas({
               strokeJoin="round"
             />
           ) : null}
-
-          {boundary
-            ? boundary.map((point, index) => {
-                const next = boundary[(index + 1) % boundary.length];
-                return (
-                  <Line
-                    key={`floor-boundary-${index}`}
-                    p1={point}
-                    p2={next}
-                    color={boundaryColor}
-                    style="stroke"
-                    strokeWidth={stroke}
-                  />
-                );
-              })
-            : null}
         </Group>
       </Canvas>
 

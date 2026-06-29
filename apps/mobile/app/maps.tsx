@@ -330,7 +330,7 @@ export default function MapsHomeScreen() {
                   color: colors.text,
                 },
               ]}
-              placeholder="e.g. CHT"
+              placeholder="e.g. CMC"
               placeholderTextColor={colors.placeholder}
               value={code}
               onChangeText={(v) => {

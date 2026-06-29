@@ -1,6 +1,7 @@
 import * as React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import Svg, { Polygon, Path } from "react-native-svg";
+import { useTheme } from "@/src/hooks/use-theme";
 
 export function LogoMark({ size = 28 }: { size?: number }) {
   return (
@@ -19,12 +20,13 @@ export function LogoMark({ size = 28 }: { size?: number }) {
 }
 
 export function Logo({ size = 28, showWordmark = true }: { size?: number; showWordmark?: boolean }) {
+  const { colors } = useTheme();
   return (
     <View style={styles.container}>
       <LogoMark size={size} />
       {showWordmark && (
         <View style={styles.wordmarkContainer}>
-          <Text style={styles.indoorText}>INDOOR</Text>
+          <Text style={[styles.indoorText, { color: colors.text }]}>INDOOR</Text>
           <Text style={styles.navText}>NAVIGATION</Text>
         </View>
       )}
