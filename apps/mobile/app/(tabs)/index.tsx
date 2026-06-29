@@ -95,10 +95,16 @@ function clampTranslate(
   const sin = Math.sin(view.angle);
   const sx = view.scale * (cos * cx - sin * cy) + view.tx;
   const sy = view.scale * (sin * cx + cos * cy) + view.ty;
+  const halfW = Math.max(500, (b.maxX - b.minX) / 2) * view.scale;
+  const halfH = Math.max(500, (b.maxY - b.minY) / 2) * view.scale;
+  const minX = -halfW + canvasW * 0.15;
+  const maxX = canvasW * 0.85 + halfW;
+  const minY = -halfH + canvasH * 0.15;
+  const maxY = canvasH * 0.85 + halfH;
   return {
     ...view,
-    tx: view.tx + (clamp(sx, 0, canvasW) - sx),
-    ty: view.ty + (clamp(sy, 0, canvasH) - sy),
+    tx: view.tx + (clamp(sx, minX, maxX) - sx),
+    ty: view.ty + (clamp(sy, minY, maxY) - sy),
   };
 }
 
@@ -236,6 +242,8 @@ export default function HomeScreen() {
   const canvasHSV = useSharedValue(0);
   const floorCx = useSharedValue(0);
   const floorCy = useSharedValue(0);
+  const floorHalfW = useSharedValue(500);
+  const floorHalfH = useSharedValue(500);
   const keepCenteredSV = useSharedValue(false);
   const [keepCentered, setKeepCentered] = useState(false);
 
@@ -260,6 +268,8 @@ export default function HomeScreen() {
     if (b) {
       floorCx.value = (b.minX + b.maxX) / 2;
       floorCy.value = (b.minY + b.maxY) / 2;
+      floorHalfW.value = Math.max(500, (b.maxX - b.minX) / 2);
+      floorHalfH.value = Math.max(500, (b.maxY - b.minY) / 2);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [floorMap]);
@@ -458,8 +468,14 @@ export default function HomeScreen() {
           const sy =
             scale.value * (sin * floorCx.value + cos * floorCy.value) +
             ty.value;
-          tx.value += Math.min(canvasWSV.value, Math.max(0, sx)) - sx;
-          ty.value += Math.min(canvasHSV.value, Math.max(0, sy)) - sy;
+          const padX = floorHalfW.value * scale.value;
+          const padY = floorHalfH.value * scale.value;
+          const minX = -padX + canvasWSV.value * 0.15;
+          const maxX = canvasWSV.value * 0.85 + padX;
+          const minY = -padY + canvasHSV.value * 0.15;
+          const maxY = canvasHSV.value * 0.85 + padY;
+          tx.value += Math.min(maxX, Math.max(minX, sx)) - sx;
+          ty.value += Math.min(maxY, Math.max(minY, sy)) - sy;
         }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -495,8 +511,14 @@ export default function HomeScreen() {
           const sy =
             scale.value * (sin * floorCx.value + cos * floorCy.value) +
             ty.value;
-          tx.value += Math.min(canvasWSV.value, Math.max(0, sx)) - sx;
-          ty.value += Math.min(canvasHSV.value, Math.max(0, sy)) - sy;
+          const padX = floorHalfW.value * scale.value;
+          const padY = floorHalfH.value * scale.value;
+          const minX = -padX + canvasWSV.value * 0.15;
+          const maxX = canvasWSV.value * 0.85 + padX;
+          const minY = -padY + canvasHSV.value * 0.15;
+          const maxY = canvasHSV.value * 0.85 + padY;
+          tx.value += Math.min(maxX, Math.max(minX, sx)) - sx;
+          ty.value += Math.min(maxY, Math.max(minY, sy)) - sy;
         }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -531,8 +553,14 @@ export default function HomeScreen() {
           const sy =
             scale.value * (sin * floorCx.value + cos * floorCy.value) +
             ty.value;
-          tx.value += Math.min(canvasWSV.value, Math.max(0, sx)) - sx;
-          ty.value += Math.min(canvasHSV.value, Math.max(0, sy)) - sy;
+          const padX = floorHalfW.value * scale.value;
+          const padY = floorHalfH.value * scale.value;
+          const minX = -padX + canvasWSV.value * 0.15;
+          const maxX = canvasWSV.value * 0.85 + padX;
+          const minY = -padY + canvasHSV.value * 0.15;
+          const maxY = canvasHSV.value * 0.85 + padY;
+          tx.value += Math.min(maxX, Math.max(minX, sx)) - sx;
+          ty.value += Math.min(maxY, Math.max(minY, sy)) - sy;
         }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
