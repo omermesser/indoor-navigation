@@ -1,4 +1,4 @@
-import type { ChangeEvent, ReactNode } from "react";
+import { useState, type ChangeEvent, type ReactNode } from "react";
 import type { PortalKind } from "@indoor/map-types";
 import { useEditorContext } from "../context/EditorContext";
 import { formatDistance } from "../constants/editor.constants";
@@ -66,6 +66,51 @@ const Readout = ({ label, value }: { label: string; value: string }) => (
     <span className="text-sm font-semibold text-slate-900">{value}</span>
   </div>
 );
+
+type KeywordsFieldProps = {
+  nodeId: string;
+  keywords?: string[];
+  onChange: (keywords: string[]) => void;
+};
+
+const KeywordsField = ({ nodeId, keywords, onChange }: KeywordsFieldProps) => {
+  const [activeNodeId, setActiveNodeId] = useState(nodeId);
+  const [text, setText] = useState(() => (keywords ?? []).join(", "));
+
+  if (nodeId !== activeNodeId) {
+    setActiveNodeId(nodeId);
+    setText((keywords ?? []).join(", "));
+  }
+
+  return (
+    <Field label="Keywords">
+      <input
+        className={inputClassName}
+        value={text}
+        placeholder="Comma-separated search terms"
+        onChange={(event: ChangeEvent<HTMLInputElement>) => {
+          const val = event.target.value;
+          setText(val);
+          onChange(
+            val
+              .split(",")
+              .map((part) => part.trim())
+              .filter(Boolean),
+          );
+        }}
+        onBlur={() => {
+          setText(
+            text
+              .split(",")
+              .map((part) => part.trim())
+              .filter(Boolean)
+              .join(", "),
+          );
+        }}
+      />
+    </Field>
+  );
+};
 
 export const EditorInspectorPanel = () => {
   const editor = useEditorContext();
@@ -237,31 +282,23 @@ export const EditorInspectorPanel = () => {
                         />
                       </Field>
 
-                      <Field label="Keywords">
-                        <input
-                          className={inputClassName}
-                          value={(editor.selectedNode.data.keywords ?? []).join(
-                            ", ",
-                          )}
-                          placeholder="Comma-separated search terms"
-                          onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                            editor.updateSelectedNode((node) =>
-                              node.kind === "poi"
-                                ? {
-                                    ...node,
-                                    data: {
-                                      ...node.data,
-                                      keywords: event.target.value
-                                        .split(",")
-                                        .map((part) => part.trim())
-                                        .filter(Boolean),
-                                    },
-                                  }
-                                : node,
-                            )
-                          }
-                        />
-                      </Field>
+                      <KeywordsField
+                        nodeId={editor.selectedNode.id}
+                        keywords={editor.selectedNode.data.keywords}
+                        onChange={(keywords) =>
+                          editor.updateSelectedNode((node) =>
+                            node.kind === "poi"
+                              ? {
+                                  ...node,
+                                  data: {
+                                    ...node.data,
+                                    keywords,
+                                  },
+                                }
+                              : node,
+                          )
+                        }
+                      />
                     </>
                   ) : null}
 
